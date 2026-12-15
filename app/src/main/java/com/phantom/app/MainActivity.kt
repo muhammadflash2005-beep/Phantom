@@ -86,6 +86,14 @@ class MainActivity : Activity() {
             status.text = "CALL BLOCKING REQUIRES ANDROID 10 OR NEWER"
             return
         }
+        if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.READ_CONTACTS), 41)
+            return
+        }
+        continueGhostModeSetup()
+    }
+
+    private fun continueGhostModeSetup() {
         val roleManager = getSystemService(RoleManager::class.java)
         if (roleManager.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) {
             val prefs = getSharedPreferences("phantom_settings", MODE_PRIVATE)
@@ -161,5 +169,12 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 40) refreshSims()
+        if (requestCode == 41) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                continueGhostModeSetup()
+            } else {
+                status.text = "CONTACTS ACCESS REQUIRED TO SCREEN SAVED NUMBERS. ENABLE IT IN APP SETTINGS."
+            }
+        }
     }
 }
