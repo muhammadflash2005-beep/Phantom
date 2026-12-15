@@ -26,8 +26,18 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Set release version
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION_NAME="${GITHUB_REF_NAME#v}"
+          else
+            VERSION_NAME="0.1.0-dev.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "PHANTOM_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "PHANTOM_VERSION_CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
       - name: Build APK
-        run: gradle assembleRelease
+        run: gradle assembleRelease -PappVersionName="$PHANTOM_VERSION_NAME" -PappVersionCode="$PHANTOM_VERSION_CODE"
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
