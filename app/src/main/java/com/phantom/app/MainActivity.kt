@@ -33,6 +33,8 @@ class MainActivity : Activity() {
     private lateinit var ghostButton: Button
     private lateinit var destinationText: TextView
     private lateinit var destinationButton: Button
+    private lateinit var forwardingSetupButton: Button
+    private lateinit var dndSetupButton: Button
 
     private val background = Color.rgb(15, 17, 21)
     private val surface = Color.rgb(27, 30, 36)
@@ -59,12 +61,7 @@ class MainActivity : Activity() {
             refreshRoleStatus()
             refreshGhostModeUi()
             refreshDestinationUi()
-            val prefs = getSharedPreferences("phantom_settings", MODE_PRIVATE)
-            if (prefs.getBoolean("pending_enable_after_dnd", false) &&
-                getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted) {
-                prefs.edit().putBoolean("pending_enable_after_dnd", false).apply()
-                requestNotificationPermissionThenEnable()
-            }
+            refreshSetupUi()
         }
     }
 
@@ -254,6 +251,49 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(18) })
 
+        val setupCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(18), dp(20), dp(18))
+            this.background = rounded(surface, dp(20))
+        }
+        setupCard.addView(TextView(this).apply {
+            text = "GHOST MODE REQUIREMENTS"
+            textSize = 11f
+            letterSpacing = 0.10f
+            setTextColor(Color.rgb(226, 130, 142))
+            setTypeface(null, Typeface.BOLD)
+        }, matchWrap())
+        setupCard.addView(TextView(this).apply {
+            text = "Complete both steps below. Ghost Mode stays locked until call forwarding and Do Not Disturb are ready."
+            textSize = 13f
+            setTextColor(secondaryText)
+            setPadding(0, dp(8), 0, dp(12))
+        }, matchWrap())
+        forwardingSetupButton = Button(this).apply {
+            isAllCaps = false
+            setOnClickListener {
+                val number = getSharedPreferences("phantom_settings", MODE_PRIVATE)
+                    .getString("forward_destination_number", null)
+                if (number.isNullOrBlank()) {
+                    statusDetail.text = "Choose your forwarding contact first."
+                    chooseForwardingContact()
+                } else launchGuidedForwarding(1, "activate")
+            }
+        }
+        setupCard.addView(forwardingSetupButton, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(50)
+        ).apply { bottomMargin = dp(8) })
+        dndSetupButton = Button(this).apply {
+            isAllCaps = false
+            setOnClickListener { openDndSetup() }
+        }
+        setupCard.addView(dndSetupButton, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(50)
+        ))
+        root.addView(setupCard, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(18) })
+
         val ghostCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(20), dp(20), dp(20))
@@ -291,11 +331,11 @@ class MainActivity : Activity() {
         }
         ghostCard.addView(ghostStatus, matchWrap())
         ghostButton = Button(this).apply {
-            text = "Activate Ghost Mode"
+            text = "Complete setup to unlock"
             isAllCaps = false
             textSize = 15f
             setTextColor(Color.WHITE)
-            this.background = rounded(accent, dp(14))
+            this.background = rounded(Color.rgb(85, 89, 96), dp(14))
             setOnClickListener { toggleGhostMode() }
         }
         ghostCard.addView(ghostButton, LinearLayout.LayoutParams(
@@ -490,18 +530,12 @@ class MainActivity : Activity() {
             chooseForwardingContact()
             return
         }
-        // The carrier confirmation is persisted per SIM. Do not reopen the forwarding
-        // wizard when the user has already completed SIM 1 setup.
-        if (prefs.getBoolean("forwarding_sim1_enabled_by_phantom", false)) {
-            finishGuidedActivation()
+        if (!isSetupReady()) {
+            statusDetail.text = "Complete the Call Forwarding and Do Not Disturb setup buttons first."
+            refreshSetupUi()
             return
         }
-        AlertDialog.Builder(this)
-            .setTitle("Activate Ghost Mode")
-            .setMessage("PHANTOM will guide you through enabling call forwarding to the selected contact. The carrier dialler will open so you can confirm the request. After that, PHANTOM will enable Do Not Disturb to suppress notification pop-ups.")
-            .setNegativeButton("Not now", null)
-            .setPositiveButton("Continue") { _, _ -> launchGuidedForwarding(1, "activate") }
-            .show()
+        requestNotificationPermissionThenEnable()
     }
 
     private fun launchGuidedForwarding(sim: Int, action: String) {
@@ -536,7 +570,7 @@ class MainActivity : Activity() {
             .setPositiveButton("Yes, confirmed") { _, _ ->
                 prefs.edit().putBoolean("forwarding_sim" + sim + "_enabled_by_phantom", action == "activate").apply()
                 if (action == "activate") {
-                    if (sim == 1) askToConfigureSecondSim() else finishGuidedActivation()
+                    if (sim == 1) askToConfigureSecondSim() else refreshSetupUi()
                 } else {
                     if (sim == 1) continueDisableForSecondSim() else finishGuidedDeactivation()
                 }
@@ -548,25 +582,37 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("Configure SIM 2?")
             .setMessage("Use the same selected contact for SIM 2 as well. If this phone currently has only one SIM, choose Skip.")
-            .setNegativeButton("Skip — one SIM") { _, _ -> finishGuidedActivation() }
-            .setPositiveButton("Configure SIM 2") { _, _ -> launchGuidedForwarding(2, "activate") }
+            .setNegativeButton("Skip — one SIM") { _, _ ->
+                prefs.edit().putBoolean("forwarding_sim2_skipped", true).apply()
+                refreshSetupUi()
+                statusDetail.text = "SIM 1 forwarding is saved. Complete Do Not Disturb setup separately."
+            }
+            .setPositiveButton("Configure SIM 2") { _, _ ->
+                prefs.edit().putBoolean("forwarding_sim2_skipped", false).apply()
+                launchGuidedForwarding(2, "activate")
+            }
             .setCancelable(false)
             .show()
     }
 
-    private fun finishGuidedActivation() {
+    private fun openDndSetup() {
         val nm = getSystemService(NotificationManager::class.java)
-        if (!nm.isNotificationPolicyAccessGranted) {
-            getSharedPreferences("phantom_settings", MODE_PRIVATE).edit().putBoolean("pending_enable_after_dnd", true).apply()
-            statusDetail.text = "Allow PHANTOM to manage Do Not Disturb. Android will return you here to finish activation."
-            try {
-                startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
-            } catch (_: Exception) {
-                statusDetail.text = "Open Settings and grant PHANTOM Do Not Disturb access, then return to PHANTOM."
-            }
+        if (nm.isNotificationPolicyAccessGranted) {
+            refreshSetupUi()
+            statusDetail.text = "Do Not Disturb access is already granted."
             return
         }
-        requestNotificationPermissionThenEnable()
+        try {
+            startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+            statusDetail.text = "Grant PHANTOM Do Not Disturb access, then return here."
+        } catch (_: Exception) {
+            statusDetail.text = "Open Android Settings and grant PHANTOM Do Not Disturb access."
+        }
+    }
+
+    private fun finishGuidedActivation() {
+        refreshSetupUi()
+        statusDetail.text = "Call forwarding setup saved. Complete Do Not Disturb separately to unlock Ghost Mode."
     }
 
     private fun requestNotificationPermissionThenEnable() {
@@ -648,7 +694,8 @@ class MainActivity : Activity() {
         }
         prefs.edit().putBoolean("dnd_changed_by_phantom", false)
             .putBoolean("forwarding_sim1_enabled_by_phantom", false)
-            .putBoolean("forwarding_sim2_enabled_by_phantom", false).apply()
+            .putBoolean("forwarding_sim2_enabled_by_phantom", false)
+            .putBoolean("forwarding_sim2_skipped", false).apply()
         setGhostModeEnabled(false)
         statusDetail.text = "Ghost Mode and PHANTOM's Do Not Disturb settings are off."
     }
@@ -679,10 +726,50 @@ class MainActivity : Activity() {
             !roleHeld -> "Call-screening access is required first"
             else -> "○  Ghost Mode is off"
         }
-        ghostButton.text = if (enabled) "Turn Ghost Mode off" else "Activate Ghost Mode"
-        ghostButton.isEnabled = roleHeld
-        ghostButton.alpha = if (roleHeld) 1f else 0.65f
+        refreshSetupUi()
         if (enabled) showGhostModeNotification()
+    }
+
+    private fun isForwardingReady(prefs: android.content.SharedPreferences): Boolean {
+        val sim1 = prefs.getBoolean("forwarding_sim1_enabled_by_phantom", false)
+        val sim2 = prefs.getBoolean("forwarding_sim2_enabled_by_phantom", false)
+        val skippedSim2 = prefs.getBoolean("forwarding_sim2_skipped", false)
+        return !prefs.getString("forward_destination_number", null).isNullOrBlank() &&
+            sim1 && (sim2 || skippedSim2)
+    }
+
+    private fun isSetupReady(): Boolean {
+        val prefs = getSharedPreferences("phantom_settings", MODE_PRIVATE)
+        val role = getSystemService(RoleManager::class.java)
+        return isForwardingReady(prefs) &&
+            getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted &&
+            role.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) &&
+            role.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
+    }
+
+    private fun refreshSetupUi() {
+        if (!::forwardingSetupButton.isInitialized || !::dndSetupButton.isInitialized) return
+        val prefs = getSharedPreferences("phantom_settings", MODE_PRIVATE)
+        val forwardingDone = isForwardingReady(prefs)
+        val dndDone = getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
+        forwardingSetupButton.text = if (forwardingDone) "✓ Call forwarding — completed" else "1. Set up call forwarding"
+        forwardingSetupButton.isEnabled = !forwardingDone
+        forwardingSetupButton.alpha = if (forwardingDone) 0.65f else 1f
+        dndSetupButton.text = if (dndDone) "✓ Do Not Disturb — access granted" else "2. Set up Do Not Disturb"
+        dndSetupButton.isEnabled = !dndDone
+        dndSetupButton.alpha = if (dndDone) 0.65f else 1f
+        if (::ghostButton.isInitialized) {
+            val enabled = prefs.getBoolean("ghost_mode_enabled", false)
+            val ready = isSetupReady()
+            ghostButton.isEnabled = enabled || ready
+            ghostButton.alpha = if (enabled || ready) 1f else 0.45f
+            ghostButton.text = when {
+                enabled -> "Turn Ghost Mode off"
+                ready -> "Activate Ghost Mode"
+                else -> "Complete setup to unlock"
+            }
+            ghostButton.background = rounded(if (enabled || ready) accent else Color.rgb(85, 89, 96), dp(14))
+        }
     }
 
     private fun createNotificationChannel() {
