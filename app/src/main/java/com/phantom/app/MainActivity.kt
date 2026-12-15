@@ -422,8 +422,10 @@ class MainActivity : Activity() {
             getSystemService(NotificationManager::class.java).cancel(GHOST_NOTIFICATION_ID)
             enabled = false
         }
+        val hasDestination = !prefs.getString("forward_destination_number", null).isNullOrBlank()
         ghostStatus.text = when {
-            enabled -> "●  GHOST MODE ACTIVE"
+            enabled && hasDestination -> "●  REJECTION FALLBACK ACTIVE · FORWARDING NOT VERIFIED"
+            enabled -> "●  REJECTION FALLBACK ACTIVE · SELECT A DESTINATION"
             !roleHeld -> "Call-screening access is required first"
             else -> "○  Ghost Mode is off"
         }
