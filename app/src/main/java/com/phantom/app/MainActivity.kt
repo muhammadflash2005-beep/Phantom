@@ -60,7 +60,7 @@ class MainActivity : Activity() {
         root.addView(makeText("When enabled, Android's call-screening service rejects incoming calls presented to it on either SIM. Mobile data is not disabled.", 14f, Color.LTGRAY))
         blockButton = Button(this).apply {
             text = "ENABLE GHOST MODE"
-            setOnClickListener { requestBlockingRole() }
+            setOnClickListener { toggleGhostMode() }
         }
         root.addView(blockButton)
         status = makeText("CALL BLOCKING STATUS • CHECKING", 12f, Color.LTGRAY, true).apply { setPadding(0, 16, 0, 12) }
@@ -81,15 +81,17 @@ class MainActivity : Activity() {
         setContentView(root)
     }
 
-    private fun requestBlockingRole() {
+    private fun toggleGhostMode() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             status.text = "CALL BLOCKING REQUIRES ANDROID 10 OR NEWER"
             return
         }
         val roleManager = getSystemService(RoleManager::class.java)
         if (roleManager.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) {
-            status.text = "GHOST MODE • ACTIVE"
-            blockButton.text = "GHOST MODE ACTIVE"
+            val prefs = getSharedPreferences("phantom_settings", MODE_PRIVATE)
+            val enabled = !prefs.getBoolean("ghost_mode_enabled", false)
+            prefs.edit().putBoolean("ghost_mode_enabled", enabled).apply()
+            refreshBlockingState()
             return
         }
         if (roleManager.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)) {
@@ -102,8 +104,9 @@ class MainActivity : Activity() {
     private fun refreshBlockingState() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val held = getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
-            blockButton.text = if (held) "GHOST MODE ACTIVE • TAP TO CHECK" else "ENABLE GHOST MODE"
-            status.text = if (held) "CALL BLOCKING STATUS • SCREENING ROLE GRANTED" else "CALL BLOCKING STATUS • NOT ACTIVE"
+            val enabled = held && getSharedPreferences("phantom_settings", MODE_PRIVATE).getBoolean("ghost_mode_enabled", false)
+            blockButton.text = when { !held -> "ENABLE GHOST MODE"; enabled -> "TURN GHOST MODE OFF"; else -> "TURN GHOST MODE ON" }
+            status.text = when { !held -> "CALL BLOCKING STATUS • NOT AUTHORIZED"; enabled -> "GHOST MODE • ACTIVE"; else -> "GHOST MODE • OFF" }
         } else {
             blockButton.text = "GHOST MODE UNAVAILABLE"
             blockButton.isEnabled = false
@@ -142,6 +145,16 @@ class MainActivity : Activity() {
                     is UpdateManager.Result.Failed -> if (!silent) status.text = "UPDATE CHECK FAILED • " + result.reason
                 }
             }
+        }
+    }
+
+    @Deprecated("Deprecated in Android API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 70 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val granted = getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
+            if (granted) getSharedPreferences("phantom_settings", MODE_PRIVATE).edit().putBoolean("ghost_mode_enabled", true).apply()
+            refreshBlockingState()
         }
     }
 
