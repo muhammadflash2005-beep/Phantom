@@ -55,3 +55,7 @@ PHANTOM 2.0 release build includes the updated launcher artwork and current Ghos
 ## Version 2.1
 
 Improves Ghost Mode call screening by requesting Android Contacts permission so saved contacts can also be screened. Android may still withhold calls with restricted or unavailable caller-number presentation from third-party call-screening apps.
+
+## Version 2.1 release note
+
+This release refreshes the PHANTOM setup screen with clearer Android call-screening permission guidance and a more welcoming interface. It remains a setup preview: incoming-call rejection is not yet enabled through the app interface and must not be treated as active protection.
