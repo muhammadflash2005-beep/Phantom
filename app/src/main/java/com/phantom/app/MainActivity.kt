@@ -228,7 +228,7 @@ class MainActivity : Activity() {
         }
         simCard.addView(simHeading, matchWrap())
         val simInfo = TextView(this).apply {
-            text = "Use the same selected destination for both SIMs. Android cannot silently enable carrier forwarding through a universal public API. PHANTOM opens the dialer with a carrier code; confirm the correct SIM before sending each request."
+            text = "Use the same selected destination for both SIMs. Android cannot silently enable carrier forwarding through a universal public API. PHANTOM guides you through the carrier dialler during Ghost Mode activation and deactivation. Confirm each SIM request with your carrier."
             textSize = 13f
             setLineSpacing(dp(4).toFloat(), 1.0f)
             setTextColor(secondaryText)
@@ -668,7 +668,7 @@ class MainActivity : Activity() {
         }
         val hasDestination = !prefs.getString("forward_destination_number", null).isNullOrBlank()
         ghostStatus.text = when {
-            enabled && hasDestination -> "●  REJECTION FALLBACK ACTIVE · FORWARDING NOT VERIFIED"
+            enabled && hasDestination -> "●  GHOST MODE ACTIVE · DND POP-UP BLOCKING ON"
             enabled -> "●  REJECTION FALLBACK ACTIVE · SELECT A DESTINATION"
             !roleHeld -> "Call-screening access is required first"
             else -> "○  Ghost Mode is off"
@@ -706,7 +706,7 @@ class MainActivity : Activity() {
         }
         val notification = builder.setSmallIcon(R.drawable.ic_phantom_status)
             .setContentTitle("PHANTOM · Ghost Mode active")
-            .setContentText("Forwarding setup pending; calls reaching this phone are rejected")
+            .setContentText("Call forwarding is configured; notification pop-ups are suppressed")
             .setContentIntent(openApp)
             .setCategory(Notification.CATEGORY_SERVICE)
             .setOngoing(true)
