@@ -20,6 +20,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 
@@ -29,6 +30,8 @@ class MainActivity : Activity() {
     private lateinit var requestButton: Button
     private lateinit var versionStatus: TextView
     private lateinit var updateButton: Button
+    private lateinit var updateProgress: ProgressBar
+    private lateinit var updateProgressText: TextView
     private lateinit var ghostStatus: TextView
     private lateinit var ghostButton: Button
     private lateinit var destinationText: TextView
@@ -392,6 +395,23 @@ class MainActivity : Activity() {
             setTextColor(secondaryText)
         }
         versionCard.addView(versionStatus, matchWrap())
+        updateProgressText = TextView(this).apply {
+            text = "Preparing update download…"
+            textSize = 12f
+            setTextColor(secondaryText)
+            visibility = View.GONE
+            setPadding(0, dp(12), 0, dp(5))
+        }
+        versionCard.addView(updateProgressText, matchWrap())
+        updateProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            isIndeterminate = false
+            visibility = View.GONE
+        }
+        versionCard.addView(updateProgress, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(8)
+        ).apply { bottomMargin = dp(6) })
         updateButton = Button(this).apply {
             text = "Check for updates"
             isAllCaps = false
@@ -882,6 +902,10 @@ class MainActivity : Activity() {
     private fun checkLatestVersion() {
         if (!::versionStatus.isInitialized || !::updateButton.isInitialized) return
         updateButton.isEnabled = false
+        if (::updateProgress.isInitialized) {
+            updateProgress.visibility = View.GONE
+            updateProgressText.visibility = View.GONE
+        }
         versionStatus.text = "Latest available version: Checking…"
         UpdateManager.check(this) { result ->
             runOnUiThread {
@@ -890,7 +914,45 @@ class MainActivity : Activity() {
                     is UpdateManager.Result.Available -> {
                         versionStatus.text = "Latest available version: " + result.release.version
                         updateButton.text = "Install version " + result.release.version
-                        updateButton.setOnClickListener { UpdateManager.prompt(this, result.release) }
+                        updateButton.setOnClickListener {
+                            UpdateManager.prompt(
+                                this,
+                                result.release,
+                                onDownloadStarted = {
+                                    updateProgress.visibility = View.VISIBLE
+                                    updateProgressText.visibility = View.VISIBLE
+                                    updateProgress.progress = 0
+                                    updateProgress.isIndeterminate = true
+                                    updateProgressText.text = "Connecting to download server…"
+                                    updateButton.isEnabled = false
+                                },
+                                onProgress = { downloaded, total ->
+                                    updateProgress.visibility = View.VISIBLE
+                                    updateProgressText.visibility = View.VISIBLE
+                                    if (total > 0L) {
+                                        updateProgress.isIndeterminate = false
+                                        updateProgress.progress = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+                                        val downloadedMb = downloaded / (1024.0 * 1024.0)
+                                        val totalMb = total / (1024.0 * 1024.0)
+                                        updateProgressText.text = "Downloading update… ${updateProgress.progress}%  (${String.format(java.util.Locale.US, "%.1f", downloadedMb)} / ${String.format(java.util.Locale.US, "%.1f", totalMb)} MB)"
+                                    } else {
+                                        updateProgress.isIndeterminate = true
+                                        updateProgressText.text = "Downloading update… ${downloaded / (1024 * 1024)} MB"
+                                    }
+                                },
+                                onDownloadComplete = {
+                                    updateProgress.isIndeterminate = false
+                                    updateProgress.progress = 100
+                                    updateProgressText.text = "Download complete. Opening Android installer…"
+                                    updateButton.isEnabled = true
+                                },
+                                onError = { message ->
+                                    updateButton.isEnabled = true
+                                    updateProgress.isIndeterminate = false
+                                    updateProgressText.text = "Update download failed: $message"
+                                }
+                            )
+                        }
                     }
                     UpdateManager.Result.Current -> {
                         versionStatus.text = "Latest available version: " + BuildConfig.VERSION_NAME + " (up to date)"
