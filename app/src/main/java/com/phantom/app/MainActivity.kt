@@ -7,7 +7,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.role.RoleManager
 import android.content.Intent
-import android.database.Cursor
 import android.provider.ContactsContract
 import android.net.Uri
 import android.graphics.Color
