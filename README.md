@@ -61,3 +61,5 @@ Improves Ghost Mode call screening by requesting Android Contacts permission so 
 Adds an in-app version panel showing the installed version and the latest published version, with a manual update check and install prompt. Refreshes the setup screen with clearer Android call-screening permission guidance. This remains a setup preview: incoming-call rejection is not yet enabled through the app interface and must not be treated as active protection.
 
 PHANTOM 2.2 release build includes the installed/latest version panel and manual update check.
+
+PHANTOM 2.2 signed release workflow corrected and ready.
