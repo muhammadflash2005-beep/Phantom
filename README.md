@@ -50,3 +50,8 @@ The adaptive Android launcher icon uses the PHANTOM black-and-crimson artwork, c
 ## Version 2.0
 
 PHANTOM 2.0 release build includes the updated launcher artwork and current Ghost Mode implementation.
+
+
+## Version 2.1
+
+Improves Ghost Mode call screening by requesting Android Contacts permission so saved contacts can also be screened. Android may still withhold calls with restricted or unavailable caller-number presentation from third-party call-screening apps.
