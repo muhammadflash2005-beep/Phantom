@@ -69,3 +69,6 @@ PHANTOM 2.5 includes persistent Ghost Mode setup state so confirmed forwarding a
 
 
 PHANTOM 2.5 also separates call-forwarding setup and Do Not Disturb access into independent steps. Ghost Mode remains disabled until both are complete. [release 2.5]
+
+
+PHANTOM 2.6 release: versioned build and GitHub Release publishing workflow updated to publish the signed APK as v2.6. [release 2.6]
