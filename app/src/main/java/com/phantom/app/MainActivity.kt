@@ -277,7 +277,14 @@ class MainActivity : Activity() {
                 if (number.isNullOrBlank()) {
                     statusDetail.text = "Choose your forwarding contact first."
                     chooseForwardingContact()
-                } else launchGuidedForwarding(1, "activate")
+                } else {
+                    val prefs = getSharedPreferences("phantom_settings", MODE_PRIVATE)
+                    if (prefs.getBoolean("forwarding_sim1_enabled_by_phantom", false) &&
+                        !prefs.getBoolean("forwarding_sim2_enabled_by_phantom", false) &&
+                        !prefs.getBoolean("forwarding_sim2_skipped", false)) {
+                        askToConfigureSecondSim()
+                    } else launchGuidedForwarding(1, "activate")
+                }
             }
         }
         setupCard.addView(forwardingSetupButton, LinearLayout.LayoutParams(
@@ -750,6 +757,12 @@ class MainActivity : Activity() {
     private fun refreshSetupUi() {
         if (!::forwardingSetupButton.isInitialized || !::dndSetupButton.isInitialized) return
         val prefs = getSharedPreferences("phantom_settings", MODE_PRIVATE)
+        if (prefs.getBoolean("forwarding_sim1_enabled_by_phantom", false) &&
+            !prefs.getBoolean("forwarding_sim2_enabled_by_phantom", false) &&
+            !prefs.contains("forwarding_sim2_skipped")) {
+            // 2.4's one-SIM skip was not persisted; preserve that completed setup on upgrade.
+            prefs.edit().putBoolean("forwarding_sim2_skipped", true).apply()
+        }
         val forwardingDone = isForwardingReady(prefs)
         val dndDone = getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
         forwardingSetupButton.text = if (forwardingDone) "✓ Call forwarding — completed" else "1. Set up call forwarding"
