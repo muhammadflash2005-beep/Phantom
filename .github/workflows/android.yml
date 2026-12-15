@@ -33,15 +33,15 @@ jobs:
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             VERSION_NAME="${GITHUB_REF_NAME#v}"
-          elif [[ "${GITHUB_REF}" == "refs/heads/main" && "${RELEASE_COMMIT_MESSAGE:-}" == *"[release 2.7]"* ]]; then
-            VERSION_NAME="2.7"
+          elif [[ "${GITHUB_REF}" == "refs/heads/main" && "${RELEASE_COMMIT_MESSAGE:-}" == *"[release 2.8]"* ]]; then
+            VERSION_NAME="2.8"
           else
             VERSION_NAME="0.1.0-dev.${GITHUB_RUN_NUMBER}"
           fi
           echo "PHANTOM_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           echo "PHANTOM_VERSION_CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
       - name: Require permanent signing for public releases
-        if: startsWith(github.ref, 'refs/tags/') || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release 2.7]'))
+        if: startsWith(github.ref, 'refs/tags/') || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release 2.8]'))
         env:
           PHANTOM_KEYSTORE_BASE64: ${{ secrets.PHANTOM_KEYSTORE_BASE64 }}
           PHANTOM_KEYSTORE_PASSWORD: ${{ secrets.PHANTOM_KEYSTORE_PASSWORD }}
@@ -72,11 +72,11 @@ jobs:
           name: phantom-android-apk
           path: app/build/outputs/apk/release/app-release.apk
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/') || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release 2.7]'))
+        if: startsWith(github.ref, 'refs/tags/') || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release 2.8]'))
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v2.7' }}
-          name: PHANTOM 2.7
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v2.8' }}
+          name: PHANTOM 2.8
           files: app/build/outputs/apk/release/app-release.apk
           overwrite_files: true
           generate_release_notes: true
