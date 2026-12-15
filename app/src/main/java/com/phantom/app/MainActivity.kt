@@ -605,7 +605,7 @@ class MainActivity : Activity() {
                 if (action == "cancel") {
                     if (sim == 1) continueDisableForSecondSim() else finishGuidedDeactivation()
                 } else if (sim == 1) {
-                    askToConfigureSecondSim()
+                    askToConfigureSecondSim(if (action == "check") "check" else "activate")
                 } else {
                     refreshSetupUi()
                     statusDetail.text = "SIM $sim forwarding status verified."
@@ -614,7 +614,7 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun askToConfigureSecondSim() {
+    private fun askToConfigureSecondSim(nextAction: String = "activate") {
         val prefs = getSharedPreferences("phantom_settings", MODE_PRIVATE)
         AlertDialog.Builder(this)
             .setTitle("Configure SIM 2?")
@@ -626,7 +626,7 @@ class MainActivity : Activity() {
             }
             .setPositiveButton("Configure SIM 2") { _, _ ->
                 prefs.edit().putBoolean("forwarding_sim2_skipped", false).apply()
-                launchGuidedForwarding(2, "activate")
+                launchGuidedForwarding(2, nextAction)
             }
             .setCancelable(false)
             .show()
