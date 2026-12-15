@@ -2,20 +2,41 @@
 
 **Stay connected. Stay unreachable.**
 
-Native Android project targeting the Infinix Smart 8 (Android 13) with independent dual-SIM discovery, truthful carrier-blocking status, LTE monitoring roadmap, and GitHub Releases auto-updates.
+Native Android project targeting the Infinix Smart 8 (Android 13). Current scaffold supports dual-SIM discovery and GitHub Releases update checks. It does not yet block calls.
 
-## Important limitation
-An ordinary third-party Android app cannot guarantee carrier-side incoming-call blocking or prevent CSFB on every carrier. This scaffold does not claim to block calls yet. A SIM is only protected after carrier-side barring is implemented and verified. MTN, Airtel, Glo and 9mobile require separate testing.
+## Safety and platform limits
+
+An ordinary third-party Android app cannot universally activate carrier-side incoming-call barring or prevent circuit-switched fallback (CSFB). PHANTOM must not label a SIM protected until carrier-side barring has been activated and independently verified. MTN, Airtel, Glo and 9mobile require separate tests. Do not force LTE-only as a substitute for verified call barring.
 
 ## Build
+
 Open in Android Studio with JDK 17. Uses Android Gradle Plugin 8.7.3, Kotlin 2.0.21 and compile SDK 35.
 
-## Automatic updates
-The app checks this repository's GitHub Releases endpoint. A newer release containing `app-release.apk` is offered for installation through Android's package installer; the user must authorize installs from PHANTOM. Push a tag such as `v0.1.1` to trigger a build and GitHub Release. The initial test build uses debug signing; configure a permanent private release keystore before public distribution and keep the signing identity stable.
+Pushes to `main` produce test APK artifacts. These use the runner's debug signing identity and are for clean-install testing only; they are not safe upgrade packages.
+
+## Permanent release signing (required before public releases)
+
+Create one private Android release keystore and keep it backed up securely. Never commit it to this repository. Configure these GitHub Actions repository secrets:
+
+- `PHANTOM_KEYSTORE_BASE64`: the keystore file encoded as one base64 string.
+- `PHANTOM_KEYSTORE_PASSWORD`: keystore password.
+- `PHANTOM_KEY_ALIAS`: signing key alias.
+- `PHANTOM_KEY_PASSWORD`: signing key password.
+
+The workflow refuses to publish a tagged release unless all four secrets are configured. Keep the same keystore and credentials for every future version; losing or changing the signing key prevents Android from installing in-app updates over the existing app.
+
+After configuring the secrets, push a version tag such as `v0.1.1`. The workflow builds a signed APK, attaches `app-release.apk` to a GitHub Release, and the in-app updater can offer it to users. Android still requires user approval for package installation.
+
+## Current status
+
+- Implemented: native app shell, active SIM discovery, GitHub release update check and package-installer handoff.
+- Not implemented: carrier call barring, independent per-SIM protection, reliable LTE/VoLTE/CSFB monitoring, and validated gameplay mode.
+- Not device-tested: updater installation, dual-SIM behavior, and network continuity on the Infinix Smart 8.
 
 ## Roadmap
+
 1. Validate SIM discovery, operator, VoLTE and LTE state on the Infinix Smart 8.
-2. Investigate carrier-supported incoming-call barring per subscription.
+2. Establish carrier-supported incoming-call barring per subscription.
 3. Implement activation, verification and rollback only where supported.
 4. Measure LTE registration, data continuity, latency and packet loss during call attempts.
 5. Expand compatibility using real carrier/device test results.
