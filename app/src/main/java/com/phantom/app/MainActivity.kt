@@ -586,6 +586,7 @@ class MainActivity : Activity() {
     }
 
     private fun askToConfigureSecondSim() {
+        val prefs = getSharedPreferences("phantom_settings", MODE_PRIVATE)
         AlertDialog.Builder(this)
             .setTitle("Configure SIM 2?")
             .setMessage("Use the same selected contact for SIM 2 as well. If this phone currently has only one SIM, choose Skip.")
