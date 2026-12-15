@@ -19,6 +19,8 @@ class MainActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var statusDetail: TextView
     private lateinit var requestButton: Button
+    private lateinit var versionStatus: TextView
+    private lateinit var updateButton: Button
 
     private val background = Color.rgb(15, 17, 21)
     private val surface = Color.rgb(27, 30, 36)
@@ -33,6 +35,7 @@ class MainActivity : Activity() {
         window.decorView.systemUiVisibility = 0
         buildScreen()
         refreshRoleStatus()
+        checkLatestVersion()
     }
 
     override fun onResume() {
@@ -169,6 +172,46 @@ class MainActivity : Activity() {
         }
         root.addView(infoBody, matchWrap())
 
+        val versionCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+            this.background = rounded(surface, dp(18))
+        }
+        val versionTitle = TextView(this).apply {
+            text = "APP VERSION"
+            textSize = 11f
+            letterSpacing = 0.12f
+            setTextColor(Color.rgb(226, 130, 142))
+            setTypeface(null, Typeface.BOLD)
+        }
+        versionCard.addView(versionTitle, matchWrap())
+        val currentVersion = TextView(this).apply {
+            text = "Installed version  " + BuildConfig.VERSION_NAME
+            textSize = 15f
+            setTextColor(primaryText)
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, dp(8), 0, dp(5))
+        }
+        versionCard.addView(currentVersion, matchWrap())
+        versionStatus = TextView(this).apply {
+            text = "Latest available version: Checking…"
+            textSize = 13f
+            setTextColor(secondaryText)
+        }
+        versionCard.addView(versionStatus, matchWrap())
+        updateButton = Button(this).apply {
+            text = "Check for updates"
+            isAllCaps = false
+            textSize = 14f
+            setOnClickListener { checkLatestVersion() }
+        }
+        versionCard.addView(updateButton, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(48)
+        ).apply { topMargin = dp(10) })
+        root.addView(versionCard, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(22) })
+
         val footer = TextView(this).apply {
             text = "You stay in control. Android permission can be changed at any time."
             textSize = 12f
@@ -180,6 +223,34 @@ class MainActivity : Activity() {
 
         scroll.addView(root)
         setContentView(scroll)
+    }
+
+    private fun checkLatestVersion() {
+        if (!::versionStatus.isInitialized || !::updateButton.isInitialized) return
+        updateButton.isEnabled = false
+        versionStatus.text = "Latest available version: Checking…"
+        UpdateManager.check(this) { result ->
+            runOnUiThread {
+                updateButton.isEnabled = true
+                when (result) {
+                    is UpdateManager.Result.Available -> {
+                        versionStatus.text = "Latest available version: " + result.release.version
+                        updateButton.text = "Install version " + result.release.version
+                        updateButton.setOnClickListener { UpdateManager.prompt(this, result.release) }
+                    }
+                    UpdateManager.Result.Current -> {
+                        versionStatus.text = "Latest available version: " + BuildConfig.VERSION_NAME + " (up to date)"
+                        updateButton.text = "Check for updates"
+                        updateButton.setOnClickListener { checkLatestVersion() }
+                    }
+                    is UpdateManager.Result.Failed -> {
+                        versionStatus.text = "Update check unavailable. " + result.reason
+                        updateButton.text = "Try again"
+                        updateButton.setOnClickListener { checkLatestVersion() }
+                    }
+                }
+            }
+        }
     }
 
     private fun requestScreeningRole() {
