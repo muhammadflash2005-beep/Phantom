@@ -78,4 +78,5 @@ jobs:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v2.5' }}
           name: PHANTOM 2.5
           files: app/build/outputs/apk/release/app-release.apk
+          overwrite_files: true
           generate_release_notes: true
