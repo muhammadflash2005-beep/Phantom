@@ -229,7 +229,7 @@ class MainActivity : Activity() {
         root.addView(infoTitle, matchWrap())
 
         val infoBody = TextView(this).apply {
-            text = "This version is the setup preview. Call blocking is not active yet. PHANTOM will show its actual protection status here as features are added and tested."
+            text = "When Ghost Mode is active and Android routes a call to PHANTOM, the screening service rejects incoming cellular calls. This does not block internet/VoIP calls, and some carrier or device call paths may bypass Android call screening. Test each SIM before relying on it."
             textSize = 13f
             setLineSpacing(dp(4).toFloat(), 1.0f)
             setTextColor(secondaryText)
