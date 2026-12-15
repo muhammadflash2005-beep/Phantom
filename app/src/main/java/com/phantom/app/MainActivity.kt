@@ -206,6 +206,47 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(18) })
 
+
+        val simCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(18), dp(20), dp(18))
+            this.background = rounded(surface, dp(20))
+        }
+        val simHeading = TextView(this).apply {
+            text = "DUAL-SIM FORWARDING SETUP"
+            textSize = 11f
+            letterSpacing = 0.10f
+            setTextColor(Color.rgb(226, 130, 142))
+            setTypeface(null, Typeface.BOLD)
+        }
+        simCard.addView(simHeading, matchWrap())
+        val simInfo = TextView(this).apply {
+            text = "Use the same selected destination for both SIMs. Android cannot silently enable carrier forwarding through a universal public API. PHANTOM opens the dialer with a carrier code; confirm the correct SIM before sending each request."
+            textSize = 13f
+            setLineSpacing(dp(4).toFloat(), 1.0f)
+            setTextColor(secondaryText)
+            setPadding(0, dp(9), 0, dp(14))
+        }
+        simCard.addView(simInfo, matchWrap())
+        simCard.addView(TextView(this).apply {
+            text = "SIM 1 — choose SIM 1 in the dialer"
+            textSize = 15f
+            setTextColor(primaryText)
+            setTypeface(null, Typeface.BOLD)
+        }, matchWrap())
+        simCard.addView(createSimActionRow(1), matchWrap())
+        simCard.addView(TextView(this).apply {
+            text = "SIM 2 — choose SIM 2 in the dialer"
+            textSize = 15f
+            setTextColor(primaryText)
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, dp(16), 0, 0)
+        }, matchWrap())
+        simCard.addView(createSimActionRow(2), matchWrap())
+        root.addView(simCard, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(18) })
+
         val ghostCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(20), dp(20), dp(20))
@@ -327,6 +368,49 @@ class MainActivity : Activity() {
         setContentView(scroll)
     }
 
+
+
+    private fun createSimActionRow(sim: Int): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        fun addAction(label: String, action: String) {
+            val button = Button(this).apply {
+                text = label
+                isAllCaps = false
+                setOnClickListener { openForwardingMmi(sim, action) }
+            }
+            row.addView(button, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(46)
+            ).apply { bottomMargin = dp(6) })
+        }
+        addAction("Set forwarding", "activate")
+        addAction("Check status", "check")
+        addAction("Cancel forwarding", "cancel")
+        return row
+    }
+
+    private fun openForwardingMmi(sim: Int, action: String) {
+        val destination = getSharedPreferences("phantom_settings", MODE_PRIVATE)
+            .getString("forward_destination_number", null)
+        if (action == "activate" && destination.isNullOrBlank()) {
+            statusDetail.text = "Choose a forwarding contact first."
+            return
+        }
+        val dialString = when (action) {
+            "activate" -> "*21*" + destination!!.filter { it.isDigit() || it == '+' } + "#"
+            "check" -> "*#21#"
+            else -> "##21#"
+        }
+        val intent = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", dialString, null))
+        try {
+            startActivity(intent)
+            statusDetail.text = "Dialer opened for SIM " + sim + ". Select SIM " + sim + " before sending the carrier request. PHANTOM cannot verify the carrier result automatically."
+        } catch (error: Exception) {
+            statusDetail.text = "Could not open the phone dialer: " + (error.message ?: "unknown error")
+        }
+    }
 
     private fun chooseForwardingContact() {
         val intent = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
