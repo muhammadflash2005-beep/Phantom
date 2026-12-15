@@ -1,6 +1,7 @@
 package com.phantom.app
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -58,6 +59,12 @@ class MainActivity : Activity() {
             refreshRoleStatus()
             refreshGhostModeUi()
             refreshDestinationUi()
+            val prefs = getSharedPreferences("phantom_settings", MODE_PRIVATE)
+            if (prefs.getBoolean("pending_enable_after_dnd", false) &&
+                getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted) {
+                prefs.edit().putBoolean("pending_enable_after_dnd", false).apply()
+                requestNotificationPermissionThenEnable()
+            }
         }
     }
 
@@ -474,22 +481,175 @@ class MainActivity : Activity() {
         }
         val prefs = getSharedPreferences("phantom_settings", MODE_PRIVATE)
         if (prefs.getBoolean("ghost_mode_enabled", false)) {
-            setGhostModeEnabled(false)
+            beginDisableForwardingFlow()
             return
         }
-        if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+        val destination = prefs.getString("forward_destination_number", null)
+        if (destination.isNullOrBlank()) {
+            statusDetail.text = "Choose a forwarding contact before activating Ghost Mode."
+            chooseForwardingContact()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Activate Ghost Mode")
+            .setMessage("PHANTOM will guide you through enabling call forwarding to the selected contact. The carrier dialler will open so you can confirm the request. After that, PHANTOM will enable Do Not Disturb to suppress notification pop-ups.")
+            .setNegativeButton("Not now", null)
+            .setPositiveButton("Continue") { _, _ -> launchGuidedForwarding(1, "activate") }
+            .show()
+    }
+
+    private fun launchGuidedForwarding(sim: Int, action: String) {
+        val prefs = getSharedPreferences("phantom_settings", MODE_PRIVATE)
+        val destination = prefs.getString("forward_destination_number", null)
+        if (action == "activate" && destination.isNullOrBlank()) {
+            statusDetail.text = "Choose a forwarding contact first."
+            return
+        }
+        val dialString = if (action == "activate") "*21*" + destination!!.filter { it.isDigit() || it == '+' } + "#" else "##21#"
+        prefs.edit().putString("guided_flow_action", action).putInt("guided_flow_sim", sim).apply()
+        statusDetail.text = "Choose SIM $sim in the dialler, then press the call button to send the carrier request."
+        try {
+            startActivityForResult(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", dialString, null)), REQUEST_GUIDED_FORWARDING)
+        } catch (error: Exception) {
+            statusDetail.text = "Could not open the carrier dialler: " + (error.message ?: "unknown error")
+        }
+    }
+
+    private fun continueGuidedFlowAfterDialler() {
+        val prefs = getSharedPreferences("phantom_settings", MODE_PRIVATE)
+        val action = prefs.getString("guided_flow_action", null) ?: return
+        val sim = prefs.getInt("guided_flow_sim", 1)
+        val verb = if (action == "activate") "enabled" else "cancelled"
+        AlertDialog.Builder(this)
+            .setTitle("SIM $sim carrier confirmation")
+            .setMessage("Did your mobile network confirm that call forwarding was $verb on SIM $sim? Only confirm if the carrier displayed a successful result.")
+            .setNegativeButton("No / not sure") { _, _ ->
+                statusDetail.text = "SIM $sim was not confirmed. Ghost Mode has not completed its forwarding setup."
+                prefs.edit().remove("guided_flow_action").apply()
+            }
+            .setPositiveButton("Yes, confirmed") { _, _ ->
+                prefs.edit().putBoolean("forwarding_sim" + sim + "_enabled_by_phantom", action == "activate").apply()
+                if (action == "activate") {
+                    if (sim == 1) askToConfigureSecondSim() else finishGuidedActivation()
+                } else {
+                    if (sim == 1) continueDisableForSecondSim() else finishGuidedDeactivation()
+                }
+            }
+            .show()
+    }
+
+    private fun askToConfigureSecondSim() {
+        AlertDialog.Builder(this)
+            .setTitle("Configure SIM 2?")
+            .setMessage("Use the same selected contact for SIM 2 as well. If this phone currently has only one SIM, choose Skip.")
+            .setNegativeButton("Skip — one SIM") { _, _ -> finishGuidedActivation() }
+            .setPositiveButton("Configure SIM 2") { _, _ -> launchGuidedForwarding(2, "activate") }
+            .setCancelable(false)
+            .show()
+    }
+
+    private fun finishGuidedActivation() {
+        val nm = getSystemService(NotificationManager::class.java)
+        if (!nm.isNotificationPolicyAccessGranted) {
+            getSharedPreferences("phantom_settings", MODE_PRIVATE).edit().putBoolean("pending_enable_after_dnd", true).apply()
+            statusDetail.text = "Allow PHANTOM to manage Do Not Disturb. Android will return you here to finish activation."
+            try {
+                startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+            } catch (_: Exception) {
+                statusDetail.text = "Open Settings and grant PHANTOM Do Not Disturb access, then return to PHANTOM."
+            }
+            return
+        }
+        requestNotificationPermissionThenEnable()
+    }
+
+    private fun requestNotificationPermissionThenEnable() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATION_PERMISSION)
             return
         }
+        applyPhantomDndAndEnable()
+    }
+
+    private fun applyPhantomDndAndEnable() {
+        val nm = getSystemService(NotificationManager::class.java)
+        if (!nm.isNotificationPolicyAccessGranted) {
+            statusDetail.text = "Do Not Disturb access is required to suppress notification pop-ups."
+            return
+        }
+        val prefs = getSharedPreferences("phantom_settings", MODE_PRIVATE)
+        if (!prefs.getBoolean("dnd_changed_by_phantom", false)) {
+            val oldPolicy = nm.notificationPolicy
+            prefs.edit()
+                .putInt("previous_dnd_filter", nm.currentInterruptionFilter)
+                .putInt("previous_dnd_categories", oldPolicy.priorityCategories)
+                .putInt("previous_dnd_call_senders", oldPolicy.priorityCallSenders)
+                .putInt("previous_dnd_message_senders", oldPolicy.priorityMessageSenders)
+                .putInt("previous_dnd_suppressed_effects", oldPolicy.suppressedVisualEffects)
+                .putBoolean("dnd_changed_by_phantom", true).apply()
+        }
+        val noPopups = NotificationManager.Policy.SUPPRESSED_EFFECT_PEEK or
+            NotificationManager.Policy.SUPPRESSED_EFFECT_FULL_SCREEN_INTENT or
+            NotificationManager.Policy.SUPPRESSED_EFFECT_LIGHTS or
+            NotificationManager.Policy.SUPPRESSED_EFFECT_AMBIENT
+        nm.notificationPolicy = NotificationManager.Policy(0, 0, 0, noPopups)
+        nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
         setGhostModeEnabled(true)
+        statusDetail.text = "Ghost Mode is active. Notification pop-ups are suppressed by Do Not Disturb."
+    }
+
+    private fun beginDisableForwardingFlow() {
+        val prefs = getSharedPreferences("phantom_settings", MODE_PRIVATE)
+        if (prefs.getBoolean("forwarding_sim1_enabled_by_phantom", false)) {
+            AlertDialog.Builder(this).setTitle("Turn off Ghost Mode")
+                .setMessage("PHANTOM will open the carrier dialler to cancel the forwarding it enabled on SIM 1. Confirm the correct SIM before sending the cancellation code.")
+                .setNegativeButton("Keep Ghost Mode on", null)
+                .setPositiveButton("Cancel SIM 1 forwarding") { _, _ -> launchGuidedForwarding(1, "cancel") }.show()
+        } else if (prefs.getBoolean("forwarding_sim2_enabled_by_phantom", false)) {
+            promptCancelSecondSim()
+        } else {
+            AlertDialog.Builder(this).setTitle("No PHANTOM forwarding record")
+                .setMessage("PHANTOM has no confirmed forwarding setup to cancel. Any forwarding enabled manually may remain active. Turn off call protection and Do Not Disturb anyway?")
+                .setNegativeButton("Keep active", null)
+                .setPositiveButton("Turn off Ghost Mode") { _, _ -> finishGuidedDeactivation() }.show()
+        }
+    }
+
+    private fun continueDisableForSecondSim() {
+        if (getSharedPreferences("phantom_settings", MODE_PRIVATE).getBoolean("forwarding_sim2_enabled_by_phantom", false)) promptCancelSecondSim()
+        else finishGuidedDeactivation()
+    }
+
+    private fun promptCancelSecondSim() {
+        AlertDialog.Builder(this).setTitle("Cancel SIM 2 forwarding?")
+            .setMessage("PHANTOM previously enabled forwarding on SIM 2. Cancel it now as well?")
+            .setNegativeButton("Leave SIM 2 forwarding on") { _, _ -> statusDetail.text = "SIM 2 forwarding may remain active. Ghost Mode stays on until you cancel it." }
+            .setPositiveButton("Cancel SIM 2") { _, _ -> launchGuidedForwarding(2, "cancel") }.show()
+    }
+
+    private fun finishGuidedDeactivation() {
+        val nm = getSystemService(NotificationManager::class.java)
+        val prefs = getSharedPreferences("phantom_settings", MODE_PRIVATE)
+        if (prefs.getBoolean("dnd_changed_by_phantom", false) && nm.isNotificationPolicyAccessGranted) {
+            val oldPolicy = NotificationManager.Policy(
+                prefs.getInt("previous_dnd_categories", 0),
+                prefs.getInt("previous_dnd_call_senders", 0),
+                prefs.getInt("previous_dnd_message_senders", 0),
+                prefs.getInt("previous_dnd_suppressed_effects", 0)
+            )
+            nm.notificationPolicy = oldPolicy
+            nm.setInterruptionFilter(prefs.getInt("previous_dnd_filter", NotificationManager.INTERRUPTION_FILTER_ALL))
+        }
+        prefs.edit().putBoolean("dnd_changed_by_phantom", false)
+            .putBoolean("forwarding_sim1_enabled_by_phantom", false)
+            .putBoolean("forwarding_sim2_enabled_by_phantom", false).apply()
+        setGhostModeEnabled(false)
+        statusDetail.text = "Ghost Mode and PHANTOM's Do Not Disturb settings are off."
     }
 
     private fun setGhostModeEnabled(enabled: Boolean) {
-        getSharedPreferences("phantom_settings", MODE_PRIVATE)
-            .edit().putBoolean("ghost_mode_enabled", enabled).commit()
-        if (enabled) showGhostModeNotification()
-        else getSystemService(NotificationManager::class.java).cancel(GHOST_NOTIFICATION_ID)
+        getSharedPreferences("phantom_settings", MODE_PRIVATE).edit().putBoolean("ghost_mode_enabled", enabled).commit()
+        if (enabled) showGhostModeNotification() else getSystemService(NotificationManager::class.java).cancel(GHOST_NOTIFICATION_ID)
         refreshGhostModeUi()
     }
 
@@ -563,7 +723,7 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQUEST_NOTIFICATION_PERMISSION) {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                setGhostModeEnabled(true)
+                applyPhantomDndAndEnable()
             } else {
                 ghostStatus.text = "Notification permission is needed for the active status icon"
             }
@@ -647,6 +807,7 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_CALL_SCREENING_ROLE) refreshRoleStatus()
         if (requestCode == REQUEST_PICK_CONTACT && resultCode == RESULT_OK) savePickedContact(data?.data)
+        if (requestCode == REQUEST_GUIDED_FORWARDING) continueGuidedFlowAfterDialler()
     }
 
     private fun rounded(color: Int, radius: Int): GradientDrawable =
@@ -665,6 +826,7 @@ class MainActivity : Activity() {
         private const val REQUEST_CALL_SCREENING_ROLE = 1001
         private const val REQUEST_NOTIFICATION_PERMISSION = 1002
         private const val REQUEST_PICK_CONTACT = 1003
+        private const val REQUEST_GUIDED_FORWARDING = 1004
         private const val GHOST_NOTIFICATION_ID = 2202
         private const val GHOST_CHANNEL_ID = "phantom_ghost_mode"
     }
