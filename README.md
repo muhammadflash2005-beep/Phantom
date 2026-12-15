@@ -75,3 +75,6 @@ PHANTOM 2.6 release: versioned build and GitHub Release publishing workflow upda
 
 
 PHANTOM 2.7: setup completion now requires a fresh carrier forwarding-status verification for each configured SIM; old assumed forwarding/skip flags are cleared on upgrade. Do Not Disturb completion is based on Android's live notification-policy access state. [release 2.7]
+
+
+PHANTOM 2.8: Ghost Mode unlocks after call forwarding is verified and Android call-screening access is granted. Do Not Disturb is optional and no longer blocks activation. If DND access is available, PHANTOM can still use it to suppress notification pop-ups. [release 2.8]
