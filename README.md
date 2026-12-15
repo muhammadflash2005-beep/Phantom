@@ -66,3 +66,6 @@ PHANTOM 2.2 signed release workflow corrected and ready.
 
 
 PHANTOM 2.5 includes persistent Ghost Mode setup state so confirmed forwarding and granted DND access are reused instead of repeating setup. [release 2.5]
+
+
+PHANTOM 2.5 also separates call-forwarding setup and Do Not Disturb access into independent steps. Ghost Mode remains disabled until both are complete. [release 2.5]
