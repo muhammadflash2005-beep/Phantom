@@ -40,3 +40,8 @@ After configuring the secrets, push a version tag such as `v0.1.1`. The workflow
 3. Implement activation, verification and rollback only where supported.
 4. Measure LTE registration, data continuity, latency and packet loss during call attempts.
 5. Expand compatibility using real carrier/device test results.
+
+
+## App icon
+
+The adaptive Android launcher icon uses the PHANTOM black-and-crimson artwork, cropped to emphasize the hooded figure, stop-hand gesture and blocked-phone symbol.
