@@ -72,3 +72,6 @@ PHANTOM 2.5 also separates call-forwarding setup and Do Not Disturb access into 
 
 
 PHANTOM 2.6 release: versioned build and GitHub Release publishing workflow updated to publish the signed APK as v2.6. [release 2.6]
+
+
+PHANTOM 2.7: setup completion now requires a fresh carrier forwarding-status verification for each configured SIM; old assumed forwarding/skip flags are cleared on upgrade. Do Not Disturb completion is based on Android's live notification-policy access state. [release 2.7]
