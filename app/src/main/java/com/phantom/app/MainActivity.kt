@@ -7,6 +7,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.role.RoleManager
 import android.content.Intent
+import android.database.Cursor
+import android.provider.ContactsContract
+import android.net.Uri
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -28,6 +31,8 @@ class MainActivity : Activity() {
     private lateinit var updateButton: Button
     private lateinit var ghostStatus: TextView
     private lateinit var ghostButton: Button
+    private lateinit var destinationText: TextView
+    private lateinit var destinationButton: Button
 
     private val background = Color.rgb(15, 17, 21)
     private val surface = Color.rgb(27, 30, 36)
@@ -44,6 +49,7 @@ class MainActivity : Activity() {
         createNotificationChannel()
         refreshRoleStatus()
         refreshGhostModeUi()
+        refreshDestinationUi()
         checkLatestVersion()
     }
 
@@ -52,6 +58,7 @@ class MainActivity : Activity() {
         if (::statusText.isInitialized) {
             refreshRoleStatus()
             refreshGhostModeUi()
+            refreshDestinationUi()
         }
     }
 
@@ -168,6 +175,38 @@ class MainActivity : Activity() {
         ).apply { topMargin = dp(28) })
 
 
+        val destinationCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(18), dp(20), dp(18))
+            this.background = rounded(surface, dp(20))
+        }
+        val destinationTitle = TextView(this).apply {
+            text = "SHARED FORWARDING DESTINATION"
+            textSize = 11f
+            letterSpacing = 0.10f
+            setTextColor(Color.rgb(226, 130, 142))
+            setTypeface(null, Typeface.BOLD)
+        }
+        destinationCard.addView(destinationTitle, matchWrap())
+        destinationText = TextView(this).apply {
+            text = "No contact selected"
+            textSize = 15f
+            setTextColor(primaryText)
+            setPadding(0, dp(10), 0, dp(12))
+        }
+        destinationCard.addView(destinationText, matchWrap())
+        destinationButton = Button(this).apply {
+            text = "Choose forwarding contact"
+            isAllCaps = false
+            setOnClickListener { chooseForwardingContact() }
+        }
+        destinationCard.addView(destinationButton, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(50)
+        ))
+        root.addView(destinationCard, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(18) })
+
         val ghostCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(20), dp(20), dp(20))
@@ -190,7 +229,7 @@ class MainActivity : Activity() {
         }
         ghostCard.addView(ghostTitle, matchWrap())
         val ghostDescription = TextView(this).apply {
-            text = "When enabled, PHANTOM asks Android to reject incoming cellular calls. Wi-Fi and mobile data stay available. VoIP calls are not covered."
+            text = "PHANTOM is being configured to forward calls from both SIMs to one contact. If a call still reaches this phone, the screening service rejects it as a fallback. Forwarding must be configured and verified with your carrier; data continuity is not guaranteed until tested."
             textSize = 14f
             setLineSpacing(dp(4).toFloat(), 1.0f)
             setTextColor(secondaryText)
@@ -290,6 +329,57 @@ class MainActivity : Activity() {
     }
 
 
+    private fun chooseForwardingContact() {
+        val intent = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, REQUEST_PICK_CONTACT)
+    }
+
+    private fun refreshDestinationUi() {
+        if (!::destinationText.isInitialized) return
+        val number = getSharedPreferences("phantom_settings", MODE_PRIVATE)
+            .getString("forward_destination_number", null)
+        val name = getSharedPreferences("phantom_settings", MODE_PRIVATE)
+            .getString("forward_destination_name", null)
+        destinationText.text = if (number.isNullOrBlank()) {
+            "No contact selected"
+        } else {
+            (name ?: "Selected contact") + "\\n" + number
+        }
+    }
+
+    private fun savePickedContact(uri: Uri?) {
+        if (uri == null) return
+        var name: String? = null
+        var number: String? = null
+        val projection = arrayOf(
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+            ContactsContract.CommonDataKinds.Phone.NUMBER
+        )
+        try {
+            contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    name = cursor.getString(0)
+                    number = cursor.getString(1)
+                }
+            }
+        } catch (error: Exception) {
+            statusDetail.text = "Could not read the selected contact: " + (error.message ?: "unknown error")
+        }
+        if (!number.isNullOrBlank()) {
+            getSharedPreferences("phantom_settings", MODE_PRIVATE).edit()
+                .putString("forward_destination_name", name)
+                .putString("forward_destination_number", number)
+                .putBoolean("forwarding_sim1_verified", false)
+                .putBoolean("forwarding_sim2_verified", false)
+                .apply()
+            refreshDestinationUi()
+            statusDetail.text = "Destination saved. Carrier forwarding has not been configured yet."
+        } else {
+            statusDetail.text = "No phone number was returned for that contact."
+        }
+    }
+
     private fun toggleGhostMode() {
         val roleManager = getSystemService(RoleManager::class.java)
         if (!roleManager.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) ||
@@ -371,7 +461,7 @@ class MainActivity : Activity() {
         }
         val notification = builder.setSmallIcon(R.drawable.ic_phantom_status)
             .setContentTitle("PHANTOM · Ghost Mode active")
-            .setContentText("Incoming cellular calls are set to be rejected")
+            .setContentText("Forwarding setup pending; calls reaching this phone are rejected")
             .setContentIntent(openApp)
             .setCategory(Notification.CATEGORY_SERVICE)
             .setOngoing(true)
@@ -471,6 +561,7 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_CALL_SCREENING_ROLE) refreshRoleStatus()
+        if (requestCode == REQUEST_PICK_CONTACT && resultCode == RESULT_OK) savePickedContact(data?.data)
     }
 
     private fun rounded(color: Int, radius: Int): GradientDrawable =
@@ -487,7 +578,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQUEST_CALL_SCREENING_ROLE = 1001
-        private const val REQUEST_NOTIFICATION_PERMISSION = 1002
+        private const val REQUEST_NOTIFICATION_PERMISSION = 1002\n        private const val REQUEST_PICK_CONTACT = 1003
         private const val GHOST_NOTIFICATION_ID = 2202
         private const val GHOST_CHANNEL_ID = "phantom_ghost_mode"
     }
