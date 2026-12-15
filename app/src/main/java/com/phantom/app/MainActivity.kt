@@ -265,7 +265,7 @@ class MainActivity : Activity() {
             setTypeface(null, Typeface.BOLD)
         }, matchWrap())
         setupCard.addView(TextView(this).apply {
-            text = "Complete both steps below. Ghost Mode stays locked until call forwarding and Do Not Disturb are ready."
+            text = "Verify call forwarding to unlock Ghost Mode. Do Not Disturb is optional and only controls notification pop-ups."
             textSize = 13f
             setTextColor(secondaryText)
             setPadding(0, dp(8), 0, dp(12))
@@ -547,7 +547,7 @@ class MainActivity : Activity() {
             return
         }
         if (!isSetupReady()) {
-            statusDetail.text = "Complete the Call Forwarding and Do Not Disturb setup buttons first."
+            statusDetail.text = "Verify call forwarding first. Do Not Disturb is optional and does not block Ghost Mode."
             refreshSetupUi()
             return
         }
@@ -622,7 +622,7 @@ class MainActivity : Activity() {
             .setNegativeButton("Skip — one SIM") { _, _ ->
                 prefs.edit().putBoolean("forwarding_sim2_skipped", true).apply()
                 refreshSetupUi()
-                statusDetail.text = "SIM 1 forwarding is saved. Complete Do Not Disturb setup separately."
+                statusDetail.text = "SIM 1 forwarding is saved. Verify SIM 2 too, or skip it if this phone has one SIM."
             }
             .setPositiveButton("Configure SIM 2") { _, _ ->
                 prefs.edit().putBoolean("forwarding_sim2_skipped", false).apply()
@@ -665,7 +665,7 @@ class MainActivity : Activity() {
 
     private fun finishGuidedActivation() {
         refreshSetupUi()
-        statusDetail.text = "Call forwarding setup saved. Complete Do Not Disturb separately to unlock Ghost Mode."
+        statusDetail.text = "Call forwarding setup saved. Ghost Mode unlocks once forwarding is verified and call-screening access is granted."
     }
 
     private fun requestNotificationPermissionThenEnable() {
@@ -678,29 +678,31 @@ class MainActivity : Activity() {
 
     private fun applyPhantomDndAndEnable() {
         val nm = getSystemService(NotificationManager::class.java)
-        if (!nm.isNotificationPolicyAccessGranted) {
-            statusDetail.text = "Do Not Disturb access is required to suppress notification pop-ups."
-            return
+        if (nm.isNotificationPolicyAccessGranted) {
+            val prefs = getSharedPreferences("phantom_settings", MODE_PRIVATE)
+            if (!prefs.getBoolean("dnd_changed_by_phantom", false)) {
+                val oldPolicy = nm.notificationPolicy
+                prefs.edit()
+                    .putInt("previous_dnd_filter", nm.currentInterruptionFilter)
+                    .putInt("previous_dnd_categories", oldPolicy.priorityCategories)
+                    .putInt("previous_dnd_call_senders", oldPolicy.priorityCallSenders)
+                    .putInt("previous_dnd_message_senders", oldPolicy.priorityMessageSenders)
+                    .putInt("previous_dnd_suppressed_effects", oldPolicy.suppressedVisualEffects)
+                    .putBoolean("dnd_changed_by_phantom", true).apply()
+            }
+            val noPopups = NotificationManager.Policy.SUPPRESSED_EFFECT_PEEK or
+                NotificationManager.Policy.SUPPRESSED_EFFECT_FULL_SCREEN_INTENT or
+                NotificationManager.Policy.SUPPRESSED_EFFECT_LIGHTS or
+                NotificationManager.Policy.SUPPRESSED_EFFECT_AMBIENT
+            nm.notificationPolicy = NotificationManager.Policy(0, 0, 0, noPopups)
+            nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
         }
-        val prefs = getSharedPreferences("phantom_settings", MODE_PRIVATE)
-        if (!prefs.getBoolean("dnd_changed_by_phantom", false)) {
-            val oldPolicy = nm.notificationPolicy
-            prefs.edit()
-                .putInt("previous_dnd_filter", nm.currentInterruptionFilter)
-                .putInt("previous_dnd_categories", oldPolicy.priorityCategories)
-                .putInt("previous_dnd_call_senders", oldPolicy.priorityCallSenders)
-                .putInt("previous_dnd_message_senders", oldPolicy.priorityMessageSenders)
-                .putInt("previous_dnd_suppressed_effects", oldPolicy.suppressedVisualEffects)
-                .putBoolean("dnd_changed_by_phantom", true).apply()
-        }
-        val noPopups = NotificationManager.Policy.SUPPRESSED_EFFECT_PEEK or
-            NotificationManager.Policy.SUPPRESSED_EFFECT_FULL_SCREEN_INTENT or
-            NotificationManager.Policy.SUPPRESSED_EFFECT_LIGHTS or
-            NotificationManager.Policy.SUPPRESSED_EFFECT_AMBIENT
-        nm.notificationPolicy = NotificationManager.Policy(0, 0, 0, noPopups)
-        nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
         setGhostModeEnabled(true)
-        statusDetail.text = "Ghost Mode is active. Notification pop-ups are suppressed by Do Not Disturb."
+        statusDetail.text = if (nm.isNotificationPolicyAccessGranted) {
+            "Ghost Mode is active. Optional Do Not Disturb pop-up suppression is on."
+        } else {
+            "Ghost Mode is active. Do Not Disturb is not enabled; call protection works independently."
+        }
     }
 
     private fun beginDisableForwardingFlow() {
@@ -797,7 +799,6 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences("phantom_settings", MODE_PRIVATE)
         val role = getSystemService(RoleManager::class.java)
         return isForwardingReady(prefs) &&
-            getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted &&
             role.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) &&
             role.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
     }
