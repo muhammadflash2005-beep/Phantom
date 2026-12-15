@@ -48,6 +48,7 @@ class MainActivity : Activity() {
         window.navigationBarColor = background
         window.decorView.systemUiVisibility = 0
         buildScreen()
+        migrateSetupVerification()
         createNotificationChannel()
         refreshRoleStatus()
         refreshGhostModeUi()
@@ -278,12 +279,7 @@ class MainActivity : Activity() {
                     statusDetail.text = "Choose your forwarding contact first."
                     chooseForwardingContact()
                 } else {
-                    val prefs = getSharedPreferences("phantom_settings", MODE_PRIVATE)
-                    if (prefs.getBoolean("forwarding_sim1_enabled_by_phantom", false) &&
-                        !prefs.getBoolean("forwarding_sim2_enabled_by_phantom", false) &&
-                        !prefs.getBoolean("forwarding_sim2_skipped", false)) {
-                        askToConfigureSecondSim()
-                    } else launchGuidedForwarding(1, "activate")
+                    launchGuidedForwarding(1, "check")
                 }
             }
         }
@@ -440,7 +436,14 @@ class MainActivity : Activity() {
             ).apply { bottomMargin = dp(6) })
         }
         addAction("Set forwarding", "activate")
-        addAction("Check status", "check")
+        val checkButton = Button(this).apply {
+            text = "Check status"
+            isAllCaps = false
+            setOnClickListener { launchGuidedForwarding(sim, "check") }
+        }
+        row.addView(checkButton, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(46)
+        ).apply { bottomMargin = dp(6) })
         addAction("Cancel forwarding", "cancel")
         return row
     }
@@ -452,9 +455,12 @@ class MainActivity : Activity() {
             statusDetail.text = "Choose a forwarding contact first."
             return
         }
+        if (action == "check") {
+            launchGuidedForwarding(sim, "check")
+            return
+        }
         val dialString = when (action) {
             "activate" -> "*21*" + destination!!.filter { it.isDigit() || it == '+' } + "#"
-            "check" -> "*#21#"
             else -> "##21#"
         }
         val intent = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", dialString, null))
@@ -509,6 +515,9 @@ class MainActivity : Activity() {
                 .putString("forward_destination_number", number)
                 .putBoolean("forwarding_sim1_verified", false)
                 .putBoolean("forwarding_sim2_verified", false)
+                .putBoolean("forwarding_sim1_enabled_by_phantom", false)
+                .putBoolean("forwarding_sim2_enabled_by_phantom", false)
+                .putBoolean("forwarding_sim2_skipped", false)
                 .apply()
             refreshDestinationUi()
             statusDetail.text = "Destination saved. Carrier forwarding has not been configured yet."
@@ -552,7 +561,11 @@ class MainActivity : Activity() {
             statusDetail.text = "Choose a forwarding contact first."
             return
         }
-        val dialString = if (action == "activate") "*21*" + destination!!.filter { it.isDigit() || it == '+' } + "#" else "##21#"
+        val dialString = when (action) {
+            "activate" -> "*21*" + destination!!.filter { it.isDigit() || it == '+' } + "#"
+            "check" -> "*#21#"
+            else -> "##21#"
+        }
         prefs.edit().putString("guided_flow_action", action).putInt("guided_flow_sim", sim).apply()
         statusDetail.text = "Choose SIM $sim in the dialler, then press the call button to send the carrier request."
         try {
@@ -566,20 +579,36 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences("phantom_settings", MODE_PRIVATE)
         val action = prefs.getString("guided_flow_action", null) ?: return
         val sim = prefs.getInt("guided_flow_sim", 1)
-        val verb = if (action == "activate") "enabled" else "cancelled"
+        val title = if (action == "check") "SIM $sim forwarding status" else "SIM $sim carrier confirmation"
+        val question = when (action) {
+            "activate" -> "Did the carrier confirm that call forwarding was successfully enabled on SIM $sim? Only confirm if the network displayed success."
+            "check" -> "Did the carrier status screen show that call forwarding is ACTIVE on SIM $sim and points to your selected destination? Only confirm if you checked the displayed status."
+            else -> "Did the carrier confirm that call forwarding was cancelled on SIM $sim?"
+        }
         AlertDialog.Builder(this)
-            .setTitle("SIM $sim carrier confirmation")
-            .setMessage("Did your mobile network confirm that call forwarding was $verb on SIM $sim? Only confirm if the carrier displayed a successful result.")
-            .setNegativeButton("No / not sure") { _, _ ->
-                statusDetail.text = "SIM $sim was not confirmed. Ghost Mode has not completed its forwarding setup."
-                prefs.edit().remove("guided_flow_action").apply()
+            .setTitle(title)
+            .setMessage(question)
+            .setNegativeButton("No / not active") { _, _ ->
+                prefs.edit()
+                    .putBoolean("forwarding_sim" + sim + "_enabled_by_phantom", false)
+                    .putBoolean("forwarding_sim" + sim + "_verified", false)
+                    .remove("guided_flow_action").apply()
+                refreshSetupUi()
+                statusDetail.text = "SIM $sim forwarding is not verified. It will not count as complete."
             }
             .setPositiveButton("Yes, confirmed") { _, _ ->
-                prefs.edit().putBoolean("forwarding_sim" + sim + "_enabled_by_phantom", action == "activate").apply()
-                if (action == "activate") {
-                    if (sim == 1) askToConfigureSecondSim() else refreshSetupUi()
-                } else {
+                val active = action != "cancel"
+                prefs.edit()
+                    .putBoolean("forwarding_sim" + sim + "_enabled_by_phantom", active)
+                    .putBoolean("forwarding_sim" + sim + "_verified", active)
+                    .remove("guided_flow_action").apply()
+                if (action == "cancel") {
                     if (sim == 1) continueDisableForSecondSim() else finishGuidedDeactivation()
+                } else if (sim == 1) {
+                    askToConfigureSecondSim()
+                } else {
+                    refreshSetupUi()
+                    statusDetail.text = "SIM $sim forwarding status verified."
                 }
             }
             .show()
@@ -601,6 +630,22 @@ class MainActivity : Activity() {
             }
             .setCancelable(false)
             .show()
+    }
+
+    private fun migrateSetupVerification() {
+        val prefs = getSharedPreferences("phantom_settings", MODE_PRIVATE)
+        if (prefs.getInt("setup_verification_version", 0) < 1) {
+            // Previous releases could retain assumed SIM2 skip/forwarding flags.
+            // Require a fresh carrier status check instead of treating old flags as proof.
+            prefs.edit()
+                .putBoolean("forwarding_sim1_enabled_by_phantom", false)
+                .putBoolean("forwarding_sim2_enabled_by_phantom", false)
+                .putBoolean("forwarding_sim1_verified", false)
+                .putBoolean("forwarding_sim2_verified", false)
+                .putBoolean("forwarding_sim2_skipped", false)
+                .putInt("setup_verification_version", 1)
+                .apply()
+        }
     }
 
     private fun openDndSetup() {
@@ -739,11 +784,13 @@ class MainActivity : Activity() {
     }
 
     private fun isForwardingReady(prefs: android.content.SharedPreferences): Boolean {
-        val sim1 = prefs.getBoolean("forwarding_sim1_enabled_by_phantom", false)
-        val sim2 = prefs.getBoolean("forwarding_sim2_enabled_by_phantom", false)
+        val sim1Verified = prefs.getBoolean("forwarding_sim1_verified", false) &&
+            prefs.getBoolean("forwarding_sim1_enabled_by_phantom", false)
+        val sim2Verified = prefs.getBoolean("forwarding_sim2_verified", false) &&
+            prefs.getBoolean("forwarding_sim2_enabled_by_phantom", false)
         val skippedSim2 = prefs.getBoolean("forwarding_sim2_skipped", false)
         return !prefs.getString("forward_destination_number", null).isNullOrBlank() &&
-            sim1 && (sim2 || skippedSim2)
+            sim1Verified && (sim2Verified || skippedSim2)
     }
 
     private fun isSetupReady(): Boolean {
@@ -758,18 +805,12 @@ class MainActivity : Activity() {
     private fun refreshSetupUi() {
         if (!::forwardingSetupButton.isInitialized || !::dndSetupButton.isInitialized) return
         val prefs = getSharedPreferences("phantom_settings", MODE_PRIVATE)
-        if (prefs.getBoolean("forwarding_sim1_enabled_by_phantom", false) &&
-            !prefs.getBoolean("forwarding_sim2_enabled_by_phantom", false) &&
-            !prefs.contains("forwarding_sim2_skipped")) {
-            // 2.4's one-SIM skip was not persisted; preserve that completed setup on upgrade.
-            prefs.edit().putBoolean("forwarding_sim2_skipped", true).apply()
-        }
-        val forwardingDone = isForwardingReady(prefs)
+                val forwardingDone = isForwardingReady(prefs)
         val dndDone = getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
-        forwardingSetupButton.text = if (forwardingDone) "✓ Call forwarding — completed" else "1. Set up call forwarding"
-        forwardingSetupButton.isEnabled = !forwardingDone
-        forwardingSetupButton.alpha = if (forwardingDone) 0.65f else 1f
-        dndSetupButton.text = if (dndDone) "✓ Do Not Disturb — access granted" else "2. Set up Do Not Disturb"
+        forwardingSetupButton.text = if (forwardingDone) "✓ Call forwarding — verified" else "1. Verify call forwarding status"
+        forwardingSetupButton.isEnabled = true
+        forwardingSetupButton.alpha = 1f
+        dndSetupButton.text = if (dndDone) "✓ Do Not Disturb — permission detected" else "2. Grant Do Not Disturb access"
         dndSetupButton.isEnabled = !dndDone
         dndSetupButton.alpha = if (dndDone) 0.65f else 1f
         if (::ghostButton.isInitialized) {
