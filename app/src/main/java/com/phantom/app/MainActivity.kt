@@ -276,7 +276,7 @@ class MainActivity : Activity() {
         }
         ghostCard.addView(ghostTitle, matchWrap())
         val ghostDescription = TextView(this).apply {
-            text = "PHANTOM is being configured to forward calls from both SIMs to one contact. If a call still reaches this phone, the screening service rejects it as a fallback. Forwarding must be configured and verified with your carrier; data continuity is not guaranteed until tested."
+            text = "PHANTOM guides carrier forwarding setup and suppresses notification pop-ups with Android Do Not Disturb. If a call still reaches this phone, the screening service rejects it as a fallback. Mobile-data behaviour still depends on your carrier and must be tested."
             textSize = 14f
             setLineSpacing(dp(4).toFloat(), 1.0f)
             setTextColor(secondaryText)
