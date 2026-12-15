@@ -45,3 +45,8 @@ After configuring the secrets, push a version tag such as `v0.1.1`. The workflow
 ## App icon
 
 The adaptive Android launcher icon uses the PHANTOM black-and-crimson artwork, cropped to emphasize the hooded figure, stop-hand gesture and blocked-phone symbol.
+
+
+## Version 2.0
+
+PHANTOM 2.0 release build includes the updated launcher artwork and current Ghost Mode implementation.
