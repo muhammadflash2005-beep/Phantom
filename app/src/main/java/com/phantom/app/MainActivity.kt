@@ -578,7 +578,8 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQUEST_CALL_SCREENING_ROLE = 1001
-        private const val REQUEST_NOTIFICATION_PERMISSION = 1002\n        private const val REQUEST_PICK_CONTACT = 1003
+        private const val REQUEST_NOTIFICATION_PERMISSION = 1002
+        private const val REQUEST_PICK_CONTACT = 1003
         private const val GHOST_NOTIFICATION_ID = 2202
         private const val GHOST_CHANNEL_ID = "phantom_ghost_mode"
     }
