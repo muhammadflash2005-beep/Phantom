@@ -490,6 +490,12 @@ class MainActivity : Activity() {
             chooseForwardingContact()
             return
         }
+        // The carrier confirmation is persisted per SIM. Do not reopen the forwarding
+        // wizard when the user has already completed SIM 1 setup.
+        if (prefs.getBoolean("forwarding_sim1_enabled_by_phantom", false)) {
+            finishGuidedActivation()
+            return
+        }
         AlertDialog.Builder(this)
             .setTitle("Activate Ghost Mode")
             .setMessage("PHANTOM will guide you through enabling call forwarding to the selected contact. The carrier dialler will open so you can confirm the request. After that, PHANTOM will enable Do Not Disturb to suppress notification pop-ups.")
