@@ -78,3 +78,6 @@ PHANTOM 2.7: setup completion now requires a fresh carrier forwarding-status ver
 
 
 PHANTOM 2.8: Ghost Mode unlocks after call forwarding is verified and Android call-screening access is granted. Do Not Disturb is optional and no longer blocks activation. If DND access is available, PHANTOM can still use it to suppress notification pop-ups. [release 2.8]
+
+
+PHANTOM 2.9: Adds a visible in-app APK download progress bar with percentage and downloaded/total size during updates. [release 2.9]
