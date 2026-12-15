@@ -42,7 +42,7 @@ class MainActivity : Activity() {
 
     private fun buildScreen() {
         val scroll = ScrollView(this).apply {
-            fillViewport = true
+            isFillViewport = true
             setBackgroundColor(background)
         }
         val root = LinearLayout(this).apply {
@@ -63,7 +63,7 @@ class MainActivity : Activity() {
         val heading = TextView(this).apply {
             text = "Your calls.\nYour choice."
             textSize = 32f
-            lineSpacing = dp(3).toFloat()
+            setLineSpacing(dp(3).toFloat(), 1.0f)
             setTextColor(primaryText)
             setTypeface(null, Typeface.BOLD)
             setPadding(0, dp(20), 0, dp(8))
@@ -73,7 +73,7 @@ class MainActivity : Activity() {
         val intro = TextView(this).apply {
             text = "Set up Android call screening to prepare PHANTOM for your call preferences."
             textSize = 15f
-            lineSpacing = dp(4).toFloat()
+            setLineSpacing(dp(4).toFloat(), 1.0f)
             setTextColor(secondaryText)
         }
         root.addView(intro, matchWrap())
@@ -81,7 +81,7 @@ class MainActivity : Activity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(20), dp(20), dp(20))
-            background = rounded(surface, dp(20))
+            this.background = rounded(surface, dp(20))
         }
         val cardEyebrow = TextView(this).apply {
             text = "SETUP"
@@ -115,7 +115,7 @@ class MainActivity : Activity() {
             setPadding(0, dp(22), 0, dp(14))
         }
         val statusDot = View(this).apply {
-            background = rounded(Color.rgb(132, 139, 150), dp(20))
+            this.background = rounded(Color.rgb(132, 139, 150), dp(20))
         }
         statusRow.addView(statusDot, LinearLayout.LayoutParams(dp(9), dp(9)))
         statusText = TextView(this).apply {
@@ -141,7 +141,7 @@ class MainActivity : Activity() {
             isAllCaps = false
             textSize = 15f
             setTextColor(Color.WHITE)
-            background = rounded(accent, dp(14))
+            this.background = rounded(accent, dp(14))
             setPadding(dp(12), 0, dp(12), 0)
             setOnClickListener { requestScreeningRole() }
         }
