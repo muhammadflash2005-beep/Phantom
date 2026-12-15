@@ -62,41 +62,70 @@ object UpdateManager {
         }
     }
 
-    fun prompt(activity: Activity, release: Release) {
+    fun prompt(
+        activity: Activity,
+        release: Release,
+        onDownloadStarted: () -> Unit,
+        onProgress: (Long, Long) -> Unit,
+        onDownloadComplete: () -> Unit,
+        onError: (String) -> Unit
+    ) {
         AlertDialog.Builder(activity)
             .setTitle("PHANTOM update available")
-            .setMessage("Version " + release.version + " is ready.\n\n" + release.notes.take(500) + "\n\nDownload and install?")
+            .setMessage("Version " + release.version + " is ready.\\n\\n" + release.notes.take(500) + "\\n\\nDownload and install?")
             .setNegativeButton("Later", null)
-            .setPositiveButton("Update") { _, _ -> downloadAndInstall(activity, release) }
+            .setPositiveButton("Update") { _, _ ->
+                if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
+                    val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + activity.packageName))
+                    activity.startActivity(intent)
+                    AlertDialog.Builder(activity)
+                        .setMessage("Allow PHANTOM to install updates, then tap Check for Updates again.")
+                        .setPositiveButton("OK", null)
+                        .show()
+                    return@setPositiveButton
+                }
+                onDownloadStarted()
+                downloadAndInstall(activity, release, onProgress, onDownloadComplete, onError)
+            }
             .show()
     }
 
-    private fun downloadAndInstall(activity: Activity, release: Release) {
-        if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
-            val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + activity.packageName))
-            activity.startActivity(intent)
-            AlertDialog.Builder(activity)
-                .setMessage("Allow PHANTOM to install updates, then tap Check for Updates again.")
-                .setPositiveButton("OK", null)
-                .show()
-            return
-        }
-
+    private fun downloadAndInstall(
+        activity: Activity,
+        release: Release,
+        onProgress: (Long, Long) -> Unit,
+        onDownloadComplete: () -> Unit,
+        onError: (String) -> Unit
+    ) {
         thread {
             try {
-                val connection = URL(release.apkUrl).openConnection()
+                val connection = URL(release.apkUrl).openConnection() as HttpURLConnection
                 connection.connectTimeout = 15000
                 connection.readTimeout = 30000
+                connection.setRequestProperty("User-Agent", "PHANTOM-Android-Updater")
+                connection.connect()
+                val totalBytes = connection.contentLengthLong
                 val installer = activity.packageManager.packageInstaller
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
                 params.setAppPackageName(activity.packageName)
                 val sessionId = installer.createSession(params)
 
                 installer.openSession(sessionId).use { session ->
-                    session.openWrite("base.apk", 0, -1).use { output ->
-                        connection.getInputStream().use { input -> input.copyTo(output) }
+                    session.openWrite("base.apk", 0, totalBytes).use { output ->
+                        connection.inputStream.use { input ->
+                            val buffer = ByteArray(64 * 1024)
+                            var downloaded = 0L
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                output.write(buffer, 0, count)
+                                downloaded += count
+                                activity.runOnUiThread { onProgress(downloaded, totalBytes) }
+                            }
+                        }
                         session.fsync(output)
                     }
+                    activity.runOnUiThread { onDownloadComplete() }
                     val callbackIntent = Intent(activity, InstallStatusReceiver::class.java)
                     val pending = PendingIntent.getBroadcast(
                         activity,
@@ -106,9 +135,10 @@ object UpdateManager {
                     )
                     session.commit(pending.intentSender)
                 }
-                (connection as? HttpURLConnection)?.disconnect()
+                connection.disconnect()
             } catch (e: Exception) {
                 activity.runOnUiThread {
+                    onError(e.message ?: "Could not download or install the update.")
                     AlertDialog.Builder(activity)
                         .setTitle("Update failed")
                         .setMessage(e.message ?: "Could not download or install the update.")
