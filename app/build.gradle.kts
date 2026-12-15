@@ -18,7 +18,7 @@ android {
     compileSdk = 35
     defaultConfig {
         applicationId = "com.phantom.app"
-        minSdk = 26
+        minSdk = 29
         targetSdk = 35
         versionCode = phantomVersionCode
         versionName = phantomVersionName
