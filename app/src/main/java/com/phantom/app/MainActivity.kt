@@ -1,6 +1,10 @@
 package com.phantom.app
 
 import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.role.RoleManager
 import android.content.Intent
 import android.graphics.Color
@@ -8,6 +12,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
+import android.content.pm.PackageManager
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -21,6 +26,8 @@ class MainActivity : Activity() {
     private lateinit var requestButton: Button
     private lateinit var versionStatus: TextView
     private lateinit var updateButton: Button
+    private lateinit var ghostStatus: TextView
+    private lateinit var ghostButton: Button
 
     private val background = Color.rgb(15, 17, 21)
     private val surface = Color.rgb(27, 30, 36)
@@ -34,13 +41,18 @@ class MainActivity : Activity() {
         window.navigationBarColor = background
         window.decorView.systemUiVisibility = 0
         buildScreen()
+        createNotificationChannel()
         refreshRoleStatus()
+        refreshGhostModeUi()
         checkLatestVersion()
     }
 
     override fun onResume() {
         super.onResume()
-        if (::statusText.isInitialized) refreshRoleStatus()
+        if (::statusText.isInitialized) {
+            refreshRoleStatus()
+            refreshGhostModeUi()
+        }
     }
 
     private fun buildScreen() {
@@ -155,6 +167,58 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(28) })
 
+
+        val ghostCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(20), dp(20), dp(20))
+            this.background = rounded(surface, dp(20))
+        }
+        val ghostEyebrow = TextView(this).apply {
+            text = "CALL PROTECTION"
+            textSize = 11f
+            letterSpacing = 0.12f
+            setTextColor(Color.rgb(226, 130, 142))
+            setTypeface(null, Typeface.BOLD)
+        }
+        ghostCard.addView(ghostEyebrow, matchWrap())
+        val ghostTitle = TextView(this).apply {
+            text = "Ghost Mode"
+            textSize = 21f
+            setTextColor(primaryText)
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, dp(9), 0, dp(5))
+        }
+        ghostCard.addView(ghostTitle, matchWrap())
+        val ghostDescription = TextView(this).apply {
+            text = "When enabled, PHANTOM asks Android to reject incoming cellular calls. Wi-Fi and mobile data stay available. VoIP calls are not covered."
+            textSize = 14f
+            setLineSpacing(dp(4).toFloat(), 1.0f)
+            setTextColor(secondaryText)
+        }
+        ghostCard.addView(ghostDescription, matchWrap())
+        ghostStatus = TextView(this).apply {
+            text = "Ghost Mode is off"
+            textSize = 14f
+            setTextColor(primaryText)
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, dp(18), 0, dp(12))
+        }
+        ghostCard.addView(ghostStatus, matchWrap())
+        ghostButton = Button(this).apply {
+            text = "Activate Ghost Mode"
+            isAllCaps = false
+            textSize = 15f
+            setTextColor(Color.WHITE)
+            this.background = rounded(accent, dp(14))
+            setOnClickListener { toggleGhostMode() }
+        }
+        ghostCard.addView(ghostButton, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(52)
+        ))
+        root.addView(ghostCard, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(18) })
+
         val infoTitle = TextView(this).apply {
             text = "A quick note"
             textSize = 15f
@@ -223,6 +287,112 @@ class MainActivity : Activity() {
 
         scroll.addView(root)
         setContentView(scroll)
+    }
+
+
+    private fun toggleGhostMode() {
+        val roleManager = getSystemService(RoleManager::class.java)
+        if (!roleManager.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) ||
+            !roleManager.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) {
+            statusText.text = "Call-screening access required"
+            statusDetail.text = "Set up Android call-screening access before activating Ghost Mode."
+            requestScreeningRole()
+            return
+        }
+        val prefs = getSharedPreferences("phantom_settings", MODE_PRIVATE)
+        if (prefs.getBoolean("ghost_mode_enabled", false)) {
+            setGhostModeEnabled(false)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATION_PERMISSION)
+            return
+        }
+        setGhostModeEnabled(true)
+    }
+
+    private fun setGhostModeEnabled(enabled: Boolean) {
+        getSharedPreferences("phantom_settings", MODE_PRIVATE)
+            .edit().putBoolean("ghost_mode_enabled", enabled).commit()
+        if (enabled) showGhostModeNotification()
+        else getSystemService(NotificationManager::class.java).cancel(GHOST_NOTIFICATION_ID)
+        refreshGhostModeUi()
+    }
+
+    private fun refreshGhostModeUi() {
+        if (!::ghostStatus.isInitialized || !::ghostButton.isInitialized) return
+        val roleManager = getSystemService(RoleManager::class.java)
+        val roleHeld = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            roleManager.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) &&
+            roleManager.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
+        val prefs = getSharedPreferences("phantom_settings", MODE_PRIVATE)
+        var enabled = prefs.getBoolean("ghost_mode_enabled", false)
+        if (!roleHeld && enabled) {
+            prefs.edit().putBoolean("ghost_mode_enabled", false).commit()
+            getSystemService(NotificationManager::class.java).cancel(GHOST_NOTIFICATION_ID)
+            enabled = false
+        }
+        ghostStatus.text = when {
+            enabled -> "●  GHOST MODE ACTIVE"
+            !roleHeld -> "Call-screening access is required first"
+            else -> "○  Ghost Mode is off"
+        }
+        ghostButton.text = if (enabled) "Turn Ghost Mode off" else "Activate Ghost Mode"
+        ghostButton.isEnabled = roleHeld
+        ghostButton.alpha = if (roleHeld) 1f else 0.65f
+        if (enabled) showGhostModeNotification()
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                GHOST_CHANNEL_ID, "Ghost Mode", NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Persistent status while PHANTOM Ghost Mode is active"
+                setShowBadge(false)
+            }
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    private fun showGhostModeNotification() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val openApp = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, GHOST_CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        val notification = builder.setSmallIcon(R.drawable.ic_phantom_status)
+            .setContentTitle("PHANTOM · Ghost Mode active")
+            .setContentText("Incoming cellular calls are set to be rejected")
+            .setContentIntent(openApp)
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(GHOST_NOTIFICATION_ID, notification)
+    }
+
+    @Deprecated("Deprecated by Android")
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_NOTIFICATION_PERMISSION) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                setGhostModeEnabled(true)
+            } else {
+                ghostStatus.text = "Notification permission is needed for the active status icon"
+            }
+        }
     }
 
     private fun checkLatestVersion() {
@@ -317,5 +487,8 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQUEST_CALL_SCREENING_ROLE = 1001
+        private const val REQUEST_NOTIFICATION_PERMISSION = 1002
+        private const val GHOST_NOTIFICATION_ID = 2202
+        private const val GHOST_CHANNEL_ID = "phantom_ghost_mode"
     }
 }
