@@ -104,7 +104,7 @@ class MainActivity : Activity() {
         val cardBody = TextView(this).apply {
             text = "Android manages this permission. PHANTOM needs the call-screening role before it can handle incoming cellular calls. You can review or change the permission in your phone settings."
             textSize = 14f
-            lineSpacing = dp(4).toFloat()
+            setLineSpacing(dp(4).toFloat(), 1.0f)
             setTextColor(secondaryText)
         }
         card.addView(cardBody, matchWrap())
@@ -164,7 +164,7 @@ class MainActivity : Activity() {
         val infoBody = TextView(this).apply {
             text = "This version is the setup preview. Call blocking is not active yet. PHANTOM will show its actual protection status here as features are added and tested."
             textSize = 13f
-            lineSpacing = dp(4).toFloat()
+            setLineSpacing(dp(4).toFloat(), 1.0f)
             setTextColor(secondaryText)
         }
         root.addView(infoBody, matchWrap())
