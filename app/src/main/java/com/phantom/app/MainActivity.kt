@@ -4,21 +4,32 @@ import android.app.Activity
 import android.app.role.RoleManager
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 
 class MainActivity : Activity() {
     private lateinit var statusText: TextView
+    private lateinit var statusDetail: TextView
     private lateinit var requestButton: Button
+
+    private val background = Color.rgb(15, 17, 21)
+    private val surface = Color.rgb(27, 30, 36)
+    private val primaryText = Color.rgb(246, 247, 249)
+    private val secondaryText = Color.rgb(171, 178, 189)
+    private val accent = Color.rgb(190, 55, 72)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.rgb(10, 10, 12)
-        window.navigationBarColor = Color.rgb(10, 10, 12)
+        window.statusBarColor = background
+        window.navigationBarColor = background
         window.decorView.systemUiVisibility = 0
         buildScreen()
         refreshRoleStatus()
@@ -30,87 +41,157 @@ class MainActivity : Activity() {
     }
 
     private fun buildScreen() {
+        val scroll = ScrollView(this).apply {
+            fillViewport = true
+            setBackgroundColor(background)
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(26), dp(52), dp(26), dp(28))
-            setBackgroundColor(Color.rgb(10, 10, 12))
+            setPadding(dp(24), dp(30), dp(24), dp(28))
+            setBackgroundColor(background)
         }
 
-        val title = TextView(this).apply {
+        val brand = TextView(this).apply {
             text = "PHANTOM"
-            textSize = 32f
-            letterSpacing = 0.16f
-            setTextColor(Color.WHITE)
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            gravity = Gravity.CENTER
+            textSize = 13f
+            letterSpacing = 0.18f
+            setTextColor(Color.rgb(226, 130, 142))
+            setTypeface(null, Typeface.BOLD)
         }
-        root.addView(title, matchWrap())
+        root.addView(brand, matchWrap())
 
-        val subtitle = TextView(this).apply {
-            text = "GHOST MODE  •  STAY CONNECTED"
+        val heading = TextView(this).apply {
+            text = "Your calls.\nYour choice."
+            textSize = 32f
+            lineSpacing = dp(3).toFloat()
+            setTextColor(primaryText)
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, dp(20), 0, dp(8))
+        }
+        root.addView(heading, matchWrap())
+
+        val intro = TextView(this).apply {
+            text = "Set up Android call screening to prepare PHANTOM for your call preferences."
+            textSize = 15f
+            lineSpacing = dp(4).toFloat()
+            setTextColor(secondaryText)
+        }
+        root.addView(intro, matchWrap())
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(20), dp(20), dp(20))
+            background = rounded(surface, dp(20))
+        }
+        val cardEyebrow = TextView(this).apply {
+            text = "SETUP"
             textSize = 11f
             letterSpacing = 0.12f
-            setTextColor(Color.rgb(220, 35, 55))
-            gravity = Gravity.CENTER
-            setPadding(0, dp(10), 0, dp(48))
+            setTextColor(Color.rgb(226, 130, 142))
+            setTypeface(null, Typeface.BOLD)
         }
-        root.addView(subtitle, matchWrap())
+        card.addView(cardEyebrow, matchWrap())
 
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(22), dp(20), dp(22))
-            setBackgroundColor(Color.rgb(25, 25, 29))
+        val cardTitle = TextView(this).apply {
+            text = "Android call-screening access"
+            textSize = 18f
+            setTextColor(primaryText)
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, dp(10), 0, dp(6))
         }
-        val label = TextView(this).apply {
-            text = "CALL-SCREENING PERMISSION"
-            textSize = 12f
-            letterSpacing = 0.08f
-            setTextColor(Color.LTGRAY)
-        }
-        panel.addView(label, matchWrap())
+        card.addView(cardTitle, matchWrap())
 
+        val cardBody = TextView(this).apply {
+            text = "Android manages this permission. PHANTOM needs the call-screening role before it can handle incoming cellular calls. You can review or change the permission in your phone settings."
+            textSize = 14f
+            lineSpacing = dp(4).toFloat()
+            setTextColor(secondaryText)
+        }
+        card.addView(cardBody, matchWrap())
+
+        val statusRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(22), 0, dp(14))
+        }
+        val statusDot = View(this).apply {
+            background = rounded(Color.rgb(132, 139, 150), dp(20))
+        }
+        statusRow.addView(statusDot, LinearLayout.LayoutParams(dp(9), dp(9)))
         statusText = TextView(this).apply {
-            text = "Checking Android permission…"
-            textSize = 19f
-            setTextColor(Color.WHITE)
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            setPadding(0, dp(18), 0, dp(18))
+            text = "Checking permission…"
+            textSize = 14f
+            setTextColor(primaryText)
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(10), 0, 0, 0)
         }
-        panel.addView(statusText, matchWrap())
+        statusRow.addView(statusText, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        card.addView(statusRow, matchWrap())
+
+        statusDetail = TextView(this).apply {
+            text = "Permission status will appear here."
+            textSize = 13f
+            setTextColor(secondaryText)
+            setPadding(0, 0, 0, dp(16))
+        }
+        card.addView(statusDetail, matchWrap())
 
         requestButton = Button(this).apply {
-            text = "GRANT CALL-SCREENING ROLE"
+            text = "Set up call screening"
             isAllCaps = false
+            textSize = 15f
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(165, 20, 40))
+            background = rounded(accent, dp(14))
+            setPadding(dp(12), 0, dp(12), 0)
             setOnClickListener { requestScreeningRole() }
         }
-        panel.addView(requestButton, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(54)
+        card.addView(requestButton, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(52)
         ))
-        root.addView(panel, LinearLayout.LayoutParams(
+        root.addView(card, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ))
+        ).apply { topMargin = dp(28) })
 
-        val note = TextView(this).apply {
-            text = "Milestone 1 only: this screen requests Android's call-screening role. It does not block calls yet. VoIP calls are outside this API, and some carrier/VoLTE call paths may bypass screening."
-            textSize = 13f
-            setTextColor(Color.rgb(165, 165, 172))
-            setPadding(dp(2), dp(24), dp(2), 0)
+        val infoTitle = TextView(this).apply {
+            text = "A quick note"
+            textSize = 15f
+            setTextColor(primaryText)
+            setTypeface(null, Typeface.BOLD)
+            setPadding(2, dp(24), 0, dp(7))
         }
-        root.addView(note, matchWrap())
-        setContentView(root)
+        root.addView(infoTitle, matchWrap())
+
+        val infoBody = TextView(this).apply {
+            text = "This version is the setup preview. Call blocking is not active yet. PHANTOM will show its actual protection status here as features are added and tested."
+            textSize = 13f
+            lineSpacing = dp(4).toFloat()
+            setTextColor(secondaryText)
+        }
+        root.addView(infoBody, matchWrap())
+
+        val footer = TextView(this).apply {
+            text = "You stay in control. Android permission can be changed at any time."
+            textSize = 12f
+            setTextColor(Color.rgb(125, 133, 145))
+            gravity = Gravity.CENTER
+            setPadding(0, dp(34), 0, 0)
+        }
+        root.addView(footer, matchWrap())
+
+        scroll.addView(root)
+        setContentView(scroll)
     }
 
     private fun requestScreeningRole() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            statusText.text = "Android 10 or newer is required."
+            statusText.text = "Not supported on this Android version"
+            statusDetail.text = "PHANTOM requires Android 10 or newer."
             return
         }
         val manager = getSystemService(RoleManager::class.java)
         if (!manager.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)) {
-            statusText.text = "Android call-screening role is unavailable on this device."
+            statusText.text = "Not available on this device"
+            statusDetail.text = "Your Android version does not offer the call-screening role."
             return
         }
         if (manager.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) {
@@ -126,15 +207,23 @@ class MainActivity : Activity() {
 
     private fun refreshRoleStatus() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            statusText.text = "UNAVAILABLE — ANDROID 10+ REQUIRED"
+            statusText.text = "Not supported"
+            statusDetail.text = "Android 10 or newer is required."
             requestButton.isEnabled = false
             return
         }
         val manager = getSystemService(RoleManager::class.java)
-        val held = manager.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
-        statusText.text = if (held) "ROLE GRANTED" else "ROLE NOT GRANTED"
-        requestButton.text = if (held) "CALL-SCREENING ROLE GRANTED" else "GRANT CALL-SCREENING ROLE"
-        requestButton.isEnabled = !held && manager.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)
+        val available = manager.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)
+        val held = available && manager.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
+        statusText.text = if (held) "Permission granted" else "Permission not set up"
+        statusDetail.text = if (held) {
+            "Android has assigned the call-screening role to PHANTOM."
+        } else {
+            "Tap below to open Android's permission screen."
+        }
+        requestButton.text = if (held) "Call-screening access granted" else "Set up call screening"
+        requestButton.isEnabled = !held && available
+        requestButton.alpha = if (requestButton.isEnabled) 1f else 0.65f
     }
 
     @Deprecated("Deprecated by Android")
@@ -143,7 +232,14 @@ class MainActivity : Activity() {
         if (requestCode == REQUEST_CALL_SCREENING_ROLE) refreshRoleStatus()
     }
 
+    private fun rounded(color: Int, radius: Int): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = radius.toFloat()
+        }
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
     private fun matchWrap() = LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
     )
