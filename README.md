@@ -63,3 +63,6 @@ Adds an in-app version panel showing the installed version and the latest publis
 PHANTOM 2.2 release build includes the installed/latest version panel and manual update check.
 
 PHANTOM 2.2 signed release workflow corrected and ready.
+
+
+PHANTOM 2.5 includes persistent Ghost Mode setup state so confirmed forwarding and granted DND access are reused instead of repeating setup. [release 2.5]
