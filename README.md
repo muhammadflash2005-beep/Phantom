@@ -87,4 +87,4 @@ PHANTOM 2.9: Adds a visible in-app APK download progress bar with percentage and
 
 The 3.0 interface is being reorganized into five pages: Home, Call Forwarding, DND & Notifications, Update Center, and Settings. The Home page centres on a large Ghost Mode control. The interface uses concise operational language and a dark crimson circuit background with animated light pulses. Animation is disabled when Android battery saver or system animation settings require it.
 
-The 3.0 interface is under development and has not yet been released or device-validated.
+PHANTOM 3.0 introduces the multi-page interface, a prominent Ghost Mode control, and an animated crimson circuit background. The Android APK is built and signed by the release workflow. Device-specific behaviour should still be validated on the target handset after installation.
