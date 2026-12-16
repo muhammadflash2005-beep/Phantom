@@ -33,6 +33,10 @@ jobs:
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             VERSION_NAME="${GITHUB_REF_NAME#v}"
+          elif [[ "${GITHUB_REF}" == "refs/heads/main" && "${RELEASE_COMMIT_MESSAGE:-}" == *"[release 3.2]"* ]]; then
+            VERSION_NAME="3.2"
+          elif [[ "${GITHUB_REF}" == "refs/heads/main" && "${RELEASE_COMMIT_MESSAGE:-}" == *"[build 3.2]"* ]]; then
+            VERSION_NAME="3.2-dev.${GITHUB_RUN_NUMBER}"
           elif [[ "${GITHUB_REF}" == "refs/heads/main" && "${RELEASE_COMMIT_MESSAGE:-}" == *"[release 3.1]"* ]]; then
             VERSION_NAME="3.1"
           elif [[ "${GITHUB_REF}" == "refs/heads/main" && "${RELEASE_COMMIT_MESSAGE:-}" == *"[release 3.0]"* ]]; then
@@ -45,7 +49,7 @@ jobs:
           echo "PHANTOM_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           echo "PHANTOM_VERSION_CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
       - name: Require permanent signing for public releases
-        if: startsWith(github.ref, 'refs/tags/') || (github.ref == 'refs/heads/main' && (contains(github.event.head_commit.message, '[release 3.0]') || contains(github.event.head_commit.message, '[release 3.1]')))
+        if: startsWith(github.ref, 'refs/tags/') || (github.ref == 'refs/heads/main' && (contains(github.event.head_commit.message, '[release 3.0]') || contains(github.event.head_commit.message, '[release 3.1]') || contains(github.event.head_commit.message, '[release 3.2]')))
         env:
           PHANTOM_KEYSTORE_BASE64: ${{ secrets.PHANTOM_KEYSTORE_BASE64 }}
           PHANTOM_KEYSTORE_PASSWORD: ${{ secrets.PHANTOM_KEYSTORE_PASSWORD }}
@@ -79,8 +83,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/') || (github.ref == 'refs/heads/main' && (contains(github.event.head_commit.message, '[release 3.0]') || contains(github.event.head_commit.message, '[release 3.1]')))
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || (contains(github.event.head_commit.message, '[release 3.1]') && 'v3.1' || 'v3.0') }}
-          name: ${{ contains(github.event.head_commit.message, '[release 3.1]') && 'PHANTOM 3.1' || 'PHANTOM 3.0' }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || (contains(github.event.head_commit.message, '[release 3.2]') && 'v3.2' || (contains(github.event.head_commit.message, '[release 3.1]') && 'v3.1' || 'v3.0')) }}
+          name: ${{ contains(github.event.head_commit.message, '[release 3.2]') && 'PHANTOM 3.2' || (contains(github.event.head_commit.message, '[release 3.1]') && 'PHANTOM 3.1' || 'PHANTOM 3.0') }}
           files: app/build/outputs/apk/release/app-release.apk
           overwrite_files: true
           generate_release_notes: true
