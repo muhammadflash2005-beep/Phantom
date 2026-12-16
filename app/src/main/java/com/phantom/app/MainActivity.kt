@@ -536,6 +536,14 @@ class MainActivity : Activity() {
             lines.add("Not connected")
         }
 
+        val active = when {
+            activeCapabilities == null -> "No active network"
+            activeCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+            activeCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile data"
+            activeCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
+            else -> "Other network"
+        }
+
         lines.add("")
         lines.add("ACTIVE CONNECTION")
         lines.add(active)
