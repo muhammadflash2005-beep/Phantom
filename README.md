@@ -1,6 +1,6 @@
 # PHANTOM
 
-**Stay connected. Stay unreachable.**
+Native Android call-screening and call-management application.
 
 Native Android project targeting the Infinix Smart 8 (Android 13). Current scaffold supports dual-SIM discovery and GitHub Releases update checks. It does not yet block calls.
 
@@ -81,3 +81,10 @@ PHANTOM 2.8: Ghost Mode unlocks after call forwarding is verified and Android ca
 
 
 PHANTOM 2.9: Adds a visible in-app APK download progress bar with percentage and downloaded/total size during updates. [release 2.9]
+
+
+## Version 3.0 development
+
+The 3.0 interface is being reorganized into five pages: Home, Call Forwarding, DND & Notifications, Update Center, and Settings. The Home page centres on a large Ghost Mode control. The interface uses concise operational language and a dark crimson circuit background with animated light pulses. Animation is disabled when Android battery saver or system animation settings require it.
+
+The 3.0 interface is under development and has not yet been released or device-validated.
