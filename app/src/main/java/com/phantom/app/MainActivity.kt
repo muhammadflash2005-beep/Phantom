@@ -74,7 +74,7 @@ class MainActivity : Activity() {
     }
 
     private fun buildScreen() {
-        val shell = FrameLayout(this).apply { setBackgroundColor(background) }
+        val shell = FrameLayout(this).apply { setBackgroundColor(this@MainActivity.background) }
         shell.addView(CircuitBackgroundView(this), FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
