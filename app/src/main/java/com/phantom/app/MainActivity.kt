@@ -301,10 +301,10 @@ class MainActivity : Activity() {
                 }
                 dnd.addView(dndStatusText, matchWrap())
                 dndToggleButton = action(dnd, "Turn DND on") { toggleDeviceDnd() }
-                dndSetupButton = action(dnd, "Grant DND access") { openDndSetup() }
+                dndSetupButton = action(dnd, "Allow Android DND control") { openDndSetup() }
                 body.addView(dnd, matchWrap())
                 val note = card()
-                label(note, "This control changes Android's actual Do Not Disturb mode. It is independent of Ghost Mode. Android may ask you to grant PHANTOM notification-policy access first.")
+                label(note, "This switch turns your phone’s Android Do Not Disturb mode on or off. Permission is only needed to let PHANTOM operate that Android setting.")
                 body.addView(note, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
             }
             "Network" -> {
@@ -856,8 +856,8 @@ class MainActivity : Activity() {
         if (!::dndStatusText.isInitialized || !::dndToggleButton.isInitialized) return
         val nm = getSystemService(NotificationManager::class.java)
         if (!nm.isNotificationPolicyAccessGranted) {
-            dndStatusText.text = "DND status is protected. Grant access to control it."
-            dndToggleButton.text = "Grant access to control DND"
+            dndStatusText.text = "Android DND control is not allowed yet. Allow PHANTOM to control your phone’s DND setting."
+            dndToggleButton.text = "Turn Android DND on"
             return
         }
         val on = nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
@@ -1015,7 +1015,7 @@ class MainActivity : Activity() {
             forwardingSetupButton.alpha = 1f
         }
         if (::dndSetupButton.isInitialized) {
-            dndSetupButton.text = if (dndDone) "DND access granted" else "Grant DND access"
+            dndSetupButton.text = if (dndDone) "Android DND control allowed" else "Allow Android DND control"
             dndSetupButton.isEnabled = true
             dndSetupButton.alpha = 1f
         }
