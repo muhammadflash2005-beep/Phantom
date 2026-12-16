@@ -33,8 +33,12 @@ jobs:
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             VERSION_NAME="${GITHUB_REF_NAME#v}"
+          elif [[ "${GITHUB_REF}" == "refs/heads/main" && "${RELEASE_COMMIT_MESSAGE:-}" == *"[release 3.1]"* ]]; then
+            VERSION_NAME="3.1"
           elif [[ "${GITHUB_REF}" == "refs/heads/main" && "${RELEASE_COMMIT_MESSAGE:-}" == *"[release 3.0]"* ]]; then
             VERSION_NAME="3.0"
+          elif [[ "${GITHUB_REF}" == "refs/heads/main" && "${RELEASE_COMMIT_MESSAGE:-}" == *"[build 3.1]"* ]]; then
+            VERSION_NAME="3.1-dev.${GITHUB_RUN_NUMBER}"
           else
             VERSION_NAME="0.1.0-dev.${GITHUB_RUN_NUMBER}"
           fi
@@ -75,8 +79,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/') || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release 3.0]'))
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v3.0' }}
-          name: PHANTOM 3.0
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || (contains(github.event.head_commit.message, '[release 3.1]') && 'v3.1' || 'v3.0') }}
+          name: ${{ contains(github.event.head_commit.message, '[release 3.1]') && 'PHANTOM 3.1' || 'PHANTOM 3.0' }}
           files: app/build/outputs/apk/release/app-release.apk
           overwrite_files: true
           generate_release_notes: true
