@@ -492,40 +492,38 @@ class MainActivity : Activity() {
             lines.add("Grant phone-state permission to read SIM details.")
         }
 
-        lines.add("")
-        lines.add("WI-FI")
-        try {
-            val wifi = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
-            val info = wifi.connectionInfo
-            val connected = info != null && info.networkId != -1
-            if (connected) {
-                val canReadSsid = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-                    (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES) == PackageManager.PERMISSION_GRANTED)
-                val ssid = if (canReadSsid) info.ssid?.removeSurrounding("\"")?.takeIf {
-                    it.isNotBlank() && it != WifiManager.UNKNOWN_SSID && it != "<unknown ssid>"
-                } ?: "Unavailable" else "Permission not granted"
-                lines.add("Name: $ssid")
-                lines.add("Link speed: ${info.linkSpeed} Mbps")
-                lines.add("Signal: ${info.rssi} dBm")
-                lines.add("Frequency: ${info.frequency} MHz")
-            } else {
-                lines.add("Not connected")
-            }
-        } catch (_: SecurityException) {
-            lines.add("Wi-Fi details are restricted by Android permissions.")
-        } catch (_: Exception) {
-            lines.add("Wi-Fi details unavailable.")
+        val connectivity = getSystemService(ConnectivityManager::class.java)
+        val activeNetwork = connectivity.activeNetwork
+        val activeCapabilities = activeNetwork?.let { connectivity.getNetworkCapabilities(it) }
+        val wifiConnected = connectivity.allNetworks.any { network ->
+            connectivity.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
         }
 
-        val connectivity = getSystemService(ConnectivityManager::class.java)
-        val capabilities = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
-        val active = when {
-            capabilities == null -> "No active internet connection"
-            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
-            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile data"
-            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
-            else -> "Other network"
+        lines.add("")
+        lines.add("WI-FI")
+        if (wifiConnected) {
+            try {
+                val wifi = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
+                val info = wifi.connectionInfo
+                val canReadSsid = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                    (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES) == PackageManager.PERMISSION_GRANTED)
+                val ssid = if (canReadSsid) info?.ssid?.removeSurrounding("\\\"")?.takeIf {
+                    it.isNotBlank() && it != WifiManager.UNKNOWN_SSID && it != "<unknown ssid>"
+                } ?: "Unavailable" else "Permission not granted"
+                lines.add("Connected")
+                lines.add("Name: $ssid")
+                if (info != null && info.linkSpeed > 0) lines.add("Link speed: ${info.linkSpeed} Mbps")
+                if (info != null && info.rssi != -127) lines.add("Signal: ${info.rssi} dBm")
+                if (info != null && info.frequency > 0) lines.add("Frequency: ${info.frequency} MHz")
+            } catch (_: SecurityException) {
+                lines.add("Connected; Wi-Fi details are restricted by Android permissions.")
+            } catch (_: Exception) {
+                lines.add("Connected; detailed Wi-Fi information unavailable.")
+            }
+        } else {
+            lines.add("Not connected")
         }
+
         lines.add("")
         lines.add("ACTIVE CONNECTION")
         lines.add(active)
