@@ -710,27 +710,30 @@ class MainActivity : Activity() {
     }
 
     private fun refreshSetupUi() {
-        if (!::forwardingSetupButton.isInitialized || !::dndSetupButton.isInitialized) return
         val prefs = getSharedPreferences("phantom_settings", MODE_PRIVATE)
-                val forwardingDone = isForwardingReady(prefs)
+        val forwardingDone = isForwardingReady(prefs)
         val dndDone = getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
-        forwardingSetupButton.text = if (forwardingDone) "✓ Call forwarding — verified" else "1. Verify call forwarding status"
-        forwardingSetupButton.isEnabled = true
-        forwardingSetupButton.alpha = 1f
-        dndSetupButton.text = if (dndDone) "✓ Do Not Disturb — permission detected" else "2. Grant Do Not Disturb access"
-        dndSetupButton.isEnabled = !dndDone
-        dndSetupButton.alpha = if (dndDone) 0.65f else 1f
+        if (::forwardingSetupButton.isInitialized) {
+            forwardingSetupButton.text = if (forwardingDone) "Call forwarding verified" else "Verify call forwarding status"
+            forwardingSetupButton.isEnabled = true
+            forwardingSetupButton.alpha = 1f
+        }
+        if (::dndSetupButton.isInitialized) {
+            dndSetupButton.text = if (dndDone) "DND access granted" else "Open DND access settings"
+            dndSetupButton.isEnabled = true
+            dndSetupButton.alpha = 1f
+        }
         if (::ghostButton.isInitialized) {
             val enabled = prefs.getBoolean("ghost_mode_enabled", false)
             val ready = isSetupReady()
             ghostButton.isEnabled = enabled || ready
             ghostButton.alpha = if (enabled || ready) 1f else 0.55f
-            ghostButton.text = when {
-                enabled -> "Turn Ghost Mode off"
-                ready -> "Activate Ghost Mode"
-                else -> "Complete setup to unlock"
+            ghostButton.text = if (enabled) "ON" else "OFF"
+            ghostButton.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(if (enabled) Color.rgb(38, 40, 45) else Color.rgb(184, 12, 32))
+                setStroke(dp(3), if (enabled) Color.rgb(115, 120, 128) else Color.rgb(255, 48, 65))
             }
-            ghostButton.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (enabled) Color.rgb(36, 38, 43) else Color.rgb(184, 12, 32)); setStroke(dp(3), if (enabled) Color.rgb(100, 105, 112) else Color.rgb(255, 48, 65)) }
         }
     }
 
