@@ -505,11 +505,23 @@ class MainActivity : Activity() {
             try {
                 val wifi = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
                 val info = wifi.connectionInfo
-                val canReadSsid = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-                    (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES) == PackageManager.PERMISSION_GRANTED)
-                val ssid = if (canReadSsid) info?.ssid?.removeSurrounding("\\\"")?.takeIf {
-                    it.isNotBlank() && it != WifiManager.UNKNOWN_SSID && it != "<unknown ssid>"
-                } ?: "Unavailable" else "Permission not granted"
+                val hasLocationPermission =
+                    checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                val locationEnabled = if (Build.VERSION.SDK_INT >= 28) {
+                    getSystemService(android.location.LocationManager::class.java).isLocationEnabled
+                } else {
+                    android.provider.Settings.Secure.getInt(
+                        contentResolver, android.provider.Settings.Secure.LOCATION_MODE,
+                        android.provider.Settings.Secure.LOCATION_MODE_OFF
+                    ) != android.provider.Settings.Secure.LOCATION_MODE_OFF
+                }
+                val ssid = when {
+                    !hasLocationPermission -> "Allow Location permission to show the Wi-Fi name"
+                    !locationEnabled -> "Turn on Location on your phone to show the Wi-Fi name"
+                    else -> info?.ssid?.removeSurrounding("\\\"")?.takeIf {
+                        it.isNotBlank() && it != WifiManager.UNKNOWN_SSID && it != "<unknown ssid>"
+                    } ?: "Wi-Fi connected; name unavailable from Android"
+                }
                 lines.add("Connected")
                 lines.add("Name: $ssid")
                 if (info != null && info.linkSpeed > 0) lines.add("Link speed: ${info.linkSpeed} Mbps")
