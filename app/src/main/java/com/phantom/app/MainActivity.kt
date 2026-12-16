@@ -7,9 +7,20 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.role.RoleManager
+import android.Manifest
 import android.content.Intent
 import android.provider.ContactsContract
 import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.TrafficStats
+import android.net.wifi.WifiManager
+import android.telephony.SubscriptionManager
+import android.telephony.TelephonyManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -39,6 +50,25 @@ class MainActivity : Activity() {
     private lateinit var destinationButton: Button
     private lateinit var forwardingSetupButton: Button
     private lateinit var dndSetupButton: Button
+    private lateinit var dndToggleButton: Button
+    private lateinit var dndStatusText: TextView
+    private lateinit var settingsRoleStatus: TextView
+    private lateinit var settingsRoleButton: Button
+    private lateinit var networkInfoText: TextView
+    private lateinit var networkSpeedText: TextView
+    private var networkPermissionPromptShown = false
+    private val networkHandler = Handler(Looper.getMainLooper())
+    private var previousNetworkRx = -1L
+    private var previousNetworkTx = -1L
+    private var previousNetworkSampleTime = 0L
+    private val networkMonitor = object : Runnable {
+        override fun run() {
+            if (activePage != "Network") return
+            refreshNetworkInfo()
+            updateNetworkSpeed()
+            networkHandler.postDelayed(this, 1000L)
+        }
+    }
     private lateinit var pageHost: FrameLayout
     private lateinit var navigation: LinearLayout
     private var activePage = "Home"
@@ -60,7 +90,6 @@ class MainActivity : Activity() {
         refreshRoleStatus()
         refreshGhostModeUi()
         refreshDestinationUi()
-        checkLatestVersion()
     }
 
     override fun onResume() {
@@ -70,7 +99,14 @@ class MainActivity : Activity() {
             refreshGhostModeUi()
             refreshDestinationUi()
             refreshSetupUi()
+            refreshDndUi()
+            if (activePage == "Network") startNetworkMonitor()
         }
+    }
+
+    override fun onPause() {
+        networkHandler.removeCallbacks(networkMonitor)
+        super.onPause()
     }
 
     private fun buildScreen() {
@@ -101,7 +137,7 @@ class MainActivity : Activity() {
             setPadding(0, dp(8), 0, dp(4))
             background = rounded(Color.rgb(13, 14, 18), dp(18))
         }
-        listOf("Home", "Forwarding", "DND", "Updates", "Settings").forEach { page ->
+        listOf("Home", "Forwarding", "DND", "Network", "Settings").forEach { page ->
             val item = TextView(this).apply {
                 text = page
                 textSize = 11f
@@ -255,23 +291,74 @@ class MainActivity : Activity() {
                 body.addView(verify, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
             }
             "DND" -> {
-                heading("DND & Notifications", "Optional notification suppression.")
+                heading("DND & Notifications", "Control the phone's system Do Not Disturb mode.")
                 val dnd = card()
-                label(dnd, "Do Not Disturb is optional. It does not prevent Ghost Mode from activating.")
-                dndSetupButton = action(dnd, "Open DND access settings") { openDndSetup() }
+                dndStatusText = TextView(this).apply {
+                    text = "Checking Android DND status…"
+                    textSize = 15f
+                    setTextColor(primaryText)
+                    setTypeface(null, Typeface.BOLD)
+                }
+                dnd.addView(dndStatusText, matchWrap())
+                dndToggleButton = action(dnd, "Turn DND on") { toggleDeviceDnd() }
+                dndSetupButton = action(dnd, "Grant DND access") { openDndSetup() }
                 body.addView(dnd, matchWrap())
                 val note = card()
-                label(note, "When access is granted, PHANTOM can apply notification suppression while Ghost Mode is active. Android and device-manufacturer behaviour can vary.")
+                label(note, "This control changes Android's actual Do Not Disturb mode. It is independent of Ghost Mode. Android may ask you to grant PHANTOM notification-policy access first.")
                 body.addView(note, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
             }
-            "Updates" -> {
-                heading("Update Center", "Installed version and application updates.")
+            "Network" -> {
+                heading("Network", "SIM, mobile network and Wi-Fi information.")
+                val network = card()
+                networkInfoText = TextView(this).apply {
+                    text = "Checking network information…"
+                    textSize = 13f
+                    setTextColor(primaryText)
+                    setLineSpacing(dp(5).toFloat(), 1f)
+                }
+                network.addView(networkInfoText, matchWrap())
+                networkSpeedText = TextView(this).apply {
+                    text = "Download: —    Upload: —"
+                    textSize = 14f
+                    setTextColor(Color.rgb(255, 92, 105))
+                    setTypeface(null, Typeface.BOLD)
+                    setPadding(0, dp(14), 0, dp(4))
+                }
+                network.addView(networkSpeedText, matchWrap())
+                action(network, "Refresh network information") {
+                    requestNetworkPermissionsIfNeeded(forcePrompt = true)
+                    refreshNetworkInfo()
+                }
+                body.addView(network, matchWrap())
+                val note = card()
+                label(note, "SIM phone numbers may be hidden by the carrier or Android. Wi-Fi link speed is the connection rate; live download and upload figures are measured separately.")
+                body.addView(note, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+            }
+            "Settings" -> {
+                heading("Settings", "Access controls, updates and technical information.")
+                val settings = card()
+                label(settings, "CALL-SCREENING ACCESS")
+                settingsRoleStatus = TextView(this).apply {
+                    text = "Checking Android role status…"
+                    textSize = 14f
+                    setTextColor(primaryText)
+                    setPadding(0, dp(8), 0, dp(4))
+                }
+                settings.addView(settingsRoleStatus, matchWrap())
+                settingsRoleButton = action(settings, "Turn call-screening access on") {
+                    toggleScreeningRoleAccess()
+                }
+                label(settings, "PHANTOM uses Android's call-screening role to reject cellular calls routed to its service. Android controls removal of this role.")
+                body.addView(settings, matchWrap())
+
                 val updates = card()
+                label(updates, "UPDATE CENTER")
                 updates.addView(TextView(this).apply {
                     text = "Installed version  " + BuildConfig.VERSION_NAME
                     textSize = 17f
                     setTextColor(primaryText)
                     setTypeface(null, Typeface.BOLD)
+                    setPadding(0, dp(8), 0, dp(2))
                 }, matchWrap())
                 versionStatus = TextView(this).apply {
                     text = "Latest available version: Checking…"
@@ -294,15 +381,8 @@ class MainActivity : Activity() {
                 }
                 updates.addView(updateProgress, LinearLayout.LayoutParams(-1, dp(8)))
                 updateButton = action(updates, "Check for updates") { checkLatestVersion() }
-                body.addView(updates, matchWrap())
-            }
-            "Settings" -> {
-                heading("Settings", "Application permissions and technical information.")
-                val settings = card()
-                label(settings, "Android call-screening access")
-                action(settings, "Review call-screening access") { requestScreeningRole() }
-                label(settings, "PHANTOM uses Android's call-screening role to reject cellular calls routed to its service. It cannot block internet-based calls.")
-                body.addView(settings, matchWrap())
+                body.addView(updates, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+
                 val info = card()
                 label(info, "Carrier forwarding status is determined by your mobile operator. Mobile-data continuity during calls depends on device, network and VoLTE support.")
                 body.addView(info, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
@@ -322,8 +402,181 @@ class MainActivity : Activity() {
             refreshGhostModeUi()
         }
         if (page == "Forwarding") refreshDestinationUi()
-        if (page == "DND") refreshSetupUi()
-        if (page == "Updates") checkLatestVersion()
+        if (page == "DND") {
+            refreshSetupUi()
+            refreshDndUi()
+        }
+        if (page == "Network") {
+            previousNetworkRx = -1L
+            previousNetworkTx = -1L
+            requestNetworkPermissionsIfNeeded()
+            startNetworkMonitor()
+        }
+        if (page == "Settings") {
+            refreshRoleStatus()
+            checkLatestVersion()
+        }
+    }
+
+
+    private fun requestNetworkPermissionsIfNeeded(forcePrompt: Boolean = false) {
+        val required = mutableListOf(
+            Manifest.permission.READ_PHONE_STATE,
+            Manifest.permission.READ_PHONE_NUMBERS,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        )
+        if (Build.VERSION.SDK_INT >= 33) required.add(Manifest.permission.NEARBY_WIFI_DEVICES)
+        val missing = required.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) {
+            networkPermissionPromptShown = false
+            refreshNetworkInfo()
+            return
+        }
+        if (networkPermissionPromptShown && !forcePrompt) return
+        networkPermissionPromptShown = true
+        AlertDialog.Builder(this)
+            .setTitle("Network information access")
+            .setMessage("PHANTOM needs phone-state and phone-number access to read SIM details, and nearby Wi-Fi/location access to identify the connected Wi-Fi network. You can deny any permission; unavailable details will remain hidden.")
+            .setNegativeButton("Not now") { _, _ -> refreshNetworkInfo() }
+            .setPositiveButton("Continue") { _, _ ->
+                requestPermissions(missing.toTypedArray(), REQUEST_NETWORK_PERMISSIONS)
+            }
+            .show()
+    }
+
+    private fun startNetworkMonitor() {
+        networkHandler.removeCallbacks(networkMonitor)
+        previousNetworkRx = -1L
+        previousNetworkTx = -1L
+        previousNetworkSampleTime = 0L
+        networkHandler.post(networkMonitor)
+    }
+
+    private fun refreshNetworkInfo() {
+        if (activePage != "Network" || !::networkInfoText.isInitialized) return
+        val lines = mutableListOf<String>()
+        lines.add("SIM CARDS")
+        if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) {
+            try {
+                val subscriptions = SubscriptionManager.from(this).activeSubscriptionInfoList.orEmpty()
+                if (subscriptions.isEmpty()) {
+                    lines.add("No active SIM cards detected.")
+                } else {
+                    val manager = getSystemService(TelephonyManager::class.java)
+                    subscriptions.sortedBy { it.simSlotIndex }.forEach { sub ->
+                        val slot = sub.simSlotIndex + 1
+                        val carrier = sub.carrierName?.toString()?.takeIf { it.isNotBlank() }
+                            ?: sub.displayName?.toString()?.takeIf { it.isNotBlank() }
+                            ?: "Unknown carrier"
+                        val number = if (checkSelfPermission(Manifest.permission.READ_PHONE_NUMBERS) == PackageManager.PERMISSION_GRANTED) {
+                            sub.number?.takeIf { it.isNotBlank() } ?: "Unavailable from carrier/Android"
+                        } else "Permission not granted"
+                        val perSim = manager.createForSubscriptionId(sub.subscriptionId)
+                        val network = networkTypeName(perSim.dataNetworkType)
+                        val signal = try {
+                            perSim.signalStrength?.level?.let { "$it/4" } ?: "Unavailable"
+                        } catch (_: SecurityException) { "Permission restricted" }
+                        lines.add("SIM $slot: $carrier")
+                        lines.add("  Number: $number")
+                        lines.add("  Operator: " + (perSim.networkOperatorName?.takeIf { it.isNotBlank() } ?: carrier))
+                        lines.add("  Network: $network")
+                        lines.add("  Signal: $signal")
+                    }
+                }
+            } catch (_: SecurityException) {
+                lines.add("SIM details require phone-state permission.")
+            } catch (error: Exception) {
+                lines.add("SIM details unavailable: " + (error.message ?: "system restriction"))
+            }
+        } else {
+            lines.add("Grant phone-state permission to read SIM details.")
+        }
+
+        lines.add("")
+        lines.add("WI-FI")
+        try {
+            val wifi = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
+            val info = wifi.connectionInfo
+            val connected = info != null && info.networkId != -1
+            if (connected) {
+                val canReadSsid = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                    (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES) == PackageManager.PERMISSION_GRANTED)
+                val ssid = if (canReadSsid) info.ssid?.removeSurrounding("\"")?.takeIf {
+                    it.isNotBlank() && it != WifiManager.UNKNOWN_SSID && it != "<unknown ssid>"
+                } ?: "Unavailable" else "Permission not granted"
+                lines.add("Name: $ssid")
+                lines.add("Link speed: ${info.linkSpeed} Mbps")
+                lines.add("Signal: ${info.rssi} dBm")
+                lines.add("Frequency: ${info.frequency} MHz")
+            } else {
+                lines.add("Not connected")
+            }
+        } catch (_: SecurityException) {
+            lines.add("Wi-Fi details are restricted by Android permissions.")
+        } catch (_: Exception) {
+            lines.add("Wi-Fi details unavailable.")
+        }
+
+        val connectivity = getSystemService(ConnectivityManager::class.java)
+        val capabilities = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+        val active = when {
+            capabilities == null -> "No active internet connection"
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile data"
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
+            else -> "Other network"
+        }
+        lines.add("")
+        lines.add("ACTIVE CONNECTION")
+        lines.add(active)
+        networkInfoText.text = lines.joinToString("\n")
+    }
+
+    private fun updateNetworkSpeed() {
+        if (activePage != "Network" || !::networkSpeedText.isInitialized) return
+        val connectivity = getSystemService(ConnectivityManager::class.java)
+        val caps = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+        val wifiActive = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        val mobileActive = caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+        val totalRx = TrafficStats.getTotalRxBytes()
+        val totalTx = TrafficStats.getTotalTxBytes()
+        val mobileRx = TrafficStats.getMobileRxBytes()
+        val mobileTx = TrafficStats.getMobileTxBytes()
+        if (totalRx < 0L || totalTx < 0L || mobileRx < 0L || mobileTx < 0L) {
+            networkSpeedText.text = "Live traffic speed unavailable on this device."
+            return
+        }
+        val rx = if (wifiActive) (totalRx - mobileRx).coerceAtLeast(0L) else if (mobileActive) mobileRx else 0L
+        val tx = if (wifiActive) (totalTx - mobileTx).coerceAtLeast(0L) else if (mobileActive) mobileTx else 0L
+        val now = SystemClock.elapsedRealtime()
+        if (previousNetworkSampleTime > 0L && now > previousNetworkSampleTime &&
+            previousNetworkRx >= 0L && previousNetworkTx >= 0L) {
+            val seconds = (now - previousNetworkSampleTime) / 1000.0
+            val down = ((rx - previousNetworkRx).coerceAtLeast(0L) / seconds / 1024.0)
+            val up = ((tx - previousNetworkTx).coerceAtLeast(0L) / seconds / 1024.0)
+            val label = if (wifiActive) "Wi-Fi" else if (mobileActive) "Mobile" else "Network"
+            networkSpeedText.text = "$label speed  ↓ ${String.format(java.util.Locale.US, "%.1f", down)} KB/s    ↑ ${String.format(java.util.Locale.US, "%.1f", up)} KB/s"
+        } else {
+            networkSpeedText.text = "Measuring live download and upload speed…"
+        }
+        previousNetworkRx = rx
+        previousNetworkTx = tx
+        previousNetworkSampleTime = now
+    }
+
+    private fun networkTypeName(type: Int): String = when (type) {
+        TelephonyManager.NETWORK_TYPE_GPRS, TelephonyManager.NETWORK_TYPE_EDGE,
+        TelephonyManager.NETWORK_TYPE_CDMA, TelephonyManager.NETWORK_TYPE_1xRTT,
+        TelephonyManager.NETWORK_TYPE_IDEN -> "2G"
+        TelephonyManager.NETWORK_TYPE_UMTS, TelephonyManager.NETWORK_TYPE_EVDO_0,
+        TelephonyManager.NETWORK_TYPE_EVDO_A, TelephonyManager.NETWORK_TYPE_HSDPA,
+        TelephonyManager.NETWORK_TYPE_HSUPA, TelephonyManager.NETWORK_TYPE_HSPA,
+        TelephonyManager.NETWORK_TYPE_EVDO_B, TelephonyManager.NETWORK_TYPE_EHRPD,
+        TelephonyManager.NETWORK_TYPE_HSPAP -> "3G"
+        TelephonyManager.NETWORK_TYPE_LTE -> "4G / LTE"
+        TelephonyManager.NETWORK_TYPE_NR -> "5G"
+        TelephonyManager.NETWORK_TYPE_UNKNOWN -> "Unknown"
+        else -> "Other"
     }
 
     private fun createSimActionRow(sim: Int): LinearLayout {
@@ -558,15 +811,58 @@ class MainActivity : Activity() {
         val nm = getSystemService(NotificationManager::class.java)
         if (nm.isNotificationPolicyAccessGranted) {
             refreshSetupUi()
-            statusDetail.text = "Do Not Disturb access is already granted."
+            refreshDndUi()
             return
         }
         try {
-            startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
-            statusDetail.text = "Grant PHANTOM Do Not Disturb access, then return here."
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
         } catch (_: Exception) {
-            statusDetail.text = "Open Android Settings and grant PHANTOM Do Not Disturb access."
+            AlertDialog.Builder(this)
+                .setMessage("Open Android Settings and grant PHANTOM notification-policy access.")
+                .setPositiveButton("OK", null)
+                .show()
         }
+    }
+
+    private fun toggleDeviceDnd() {
+        val nm = getSystemService(NotificationManager::class.java)
+        if (!nm.isNotificationPolicyAccessGranted) {
+            AlertDialog.Builder(this)
+                .setTitle("DND access required")
+                .setMessage("Android requires notification-policy access before PHANTOM can switch the phone's Do Not Disturb mode.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Open settings") { _, _ -> openDndSetup() }
+                .show()
+            return
+        }
+        val currentlyOn = nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
+        try {
+            nm.setInterruptionFilter(
+                if (currentlyOn) NotificationManager.INTERRUPTION_FILTER_ALL
+                else NotificationManager.INTERRUPTION_FILTER_PRIORITY
+            )
+            getSharedPreferences("phantom_settings", MODE_PRIVATE).edit()
+                .putBoolean("dnd_changed_by_phantom", false).apply()
+            refreshDndUi()
+        } catch (_: SecurityException) {
+            AlertDialog.Builder(this)
+                .setMessage("Android did not allow PHANTOM to change Do Not Disturb. Check notification-policy access in Settings.")
+                .setPositiveButton("OK", null)
+                .show()
+        }
+    }
+
+    private fun refreshDndUi() {
+        if (!::dndStatusText.isInitialized || !::dndToggleButton.isInitialized) return
+        val nm = getSystemService(NotificationManager::class.java)
+        if (!nm.isNotificationPolicyAccessGranted) {
+            dndStatusText.text = "DND status is protected. Grant access to control it."
+            dndToggleButton.text = "Grant access to control DND"
+            return
+        }
+        val on = nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
+        dndStatusText.text = if (on) "Phone Do Not Disturb is ON" else "Phone Do Not Disturb is OFF"
+        dndToggleButton.text = if (on) "Turn DND off" else "Turn DND on"
     }
 
     private fun finishGuidedActivation() {
@@ -719,10 +1015,11 @@ class MainActivity : Activity() {
             forwardingSetupButton.alpha = 1f
         }
         if (::dndSetupButton.isInitialized) {
-            dndSetupButton.text = if (dndDone) "DND access granted" else "Open DND access settings"
+            dndSetupButton.text = if (dndDone) "DND access granted" else "Grant DND access"
             dndSetupButton.isEnabled = true
             dndSetupButton.alpha = 1f
         }
+        refreshDndUi()
         if (::ghostButton.isInitialized) {
             val enabled = prefs.getBoolean("ghost_mode_enabled", false)
             val ready = isSetupReady()
@@ -785,6 +1082,9 @@ class MainActivity : Activity() {
             } else {
                 ghostStatus.text = "Notification permission is needed for the active status icon"
             }
+        } else if (requestCode == REQUEST_NETWORK_PERMISSIONS) {
+            networkPermissionPromptShown = false
+            refreshNetworkInfo()
         }
     }
 
@@ -858,6 +1158,34 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun toggleScreeningRoleAccess() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            refreshRoleStatus()
+            return
+        }
+        val manager = getSystemService(RoleManager::class.java)
+        if (!manager.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)) {
+            refreshRoleStatus()
+            return
+        }
+        if (!manager.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) {
+            requestScreeningRole()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Turn call-screening access off")
+            .setMessage("Android does not let PHANTOM silently remove its own call-screening role. Open Android's default-app settings and select another call-screening app or system option to revoke PHANTOM's access. Ghost Mode will stop when the role is removed.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Open Android settings") { _, _ ->
+                try {
+                    startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+                } catch (_: Exception) {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                }
+            }
+            .show()
+    }
+
     private fun requestScreeningRole() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             statusText.text = "Not supported on this Android version"
@@ -900,6 +1228,15 @@ class MainActivity : Activity() {
         requestButton.text = if (held) "Call-screening access granted" else "Set up call screening"
         requestButton.isEnabled = !held && available
         requestButton.alpha = if (requestButton.isEnabled) 1f else 0.65f
+        if (::settingsRoleStatus.isInitialized && ::settingsRoleButton.isInitialized) {
+            settingsRoleStatus.text = when {
+                !available -> "Call-screening role is not available on this Android device."
+                held -> "PHANTOM currently has call-screening access."
+                else -> "PHANTOM does not currently have call-screening access."
+            }
+            settingsRoleButton.text = if (held) "Turn call-screening access off" else "Turn call-screening access on"
+            settingsRoleButton.isEnabled = available
+        }
     }
 
     @Deprecated("Deprecated by Android")
@@ -927,6 +1264,7 @@ class MainActivity : Activity() {
         private const val REQUEST_NOTIFICATION_PERMISSION = 1002
         private const val REQUEST_PICK_CONTACT = 1003
         private const val REQUEST_GUIDED_FORWARDING = 1004
+        private const val REQUEST_NETWORK_PERMISSIONS = 1005
         private const val GHOST_NOTIFICATION_ID = 2202
         private const val GHOST_CHANNEL_ID = "phantom_ghost_mode"
     }
