@@ -88,3 +88,8 @@ PHANTOM 2.9: Adds a visible in-app APK download progress bar with percentage and
 The 3.0 interface is being reorganized into five pages: Home, Call Forwarding, DND & Notifications, Update Center, and Settings. The Home page centres on a large Ghost Mode control. The interface uses concise operational language and a dark crimson circuit background with animated light pulses. Animation is disabled when Android battery saver or system animation settings require it.
 
 PHANTOM 3.0 introduces the multi-page interface, a prominent Ghost Mode control, and an animated crimson circuit background. The Android APK is built and signed by the release workflow. Device-specific behaviour should still be validated on the target handset after installation.
+
+
+## Version 3.1 release
+
+PHANTOM 3.1 adds a dedicated DND on/off control that changes Android's actual Do Not Disturb filter, a Network page for SIM/operator, Wi-Fi and connection-speed information with live refresh, and Call Screening role access controls in Settings. The Updates panel is now part of Settings and retains APK download progress and installation handoff. Network fields depend on Android permissions, carrier exposure and device support; unavailable values are shown as unavailable. Validate DND restoration, call-screening role changes, dual-SIM reporting and network readings on the target phone before relying on them.
