@@ -17,6 +17,7 @@ import android.os.Build
 import android.os.Bundle
 import android.content.pm.PackageManager
 import android.view.Gravity
+import android.widget.FrameLayout
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
@@ -38,6 +39,9 @@ class MainActivity : Activity() {
     private lateinit var destinationButton: Button
     private lateinit var forwardingSetupButton: Button
     private lateinit var dndSetupButton: Button
+    private lateinit var pageHost: FrameLayout
+    private lateinit var navigation: LinearLayout
+    private var activePage = "Home"
 
     private val background = Color.rgb(15, 17, 21)
     private val surface = Color.rgb(27, 30, 36)
@@ -70,375 +74,257 @@ class MainActivity : Activity() {
     }
 
     private fun buildScreen() {
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            setBackgroundColor(this@MainActivity.background)
-        }
-        val root = LinearLayout(this).apply {
+        val shell = FrameLayout(this).apply { setBackgroundColor(background) }
+        shell.addView(CircuitBackgroundView(this), FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(30), dp(24), dp(28))
-            setBackgroundColor(this@MainActivity.background)
+            setPadding(dp(18), dp(18), dp(18), dp(10))
         }
-
-        val brand = TextView(this).apply {
+        val header = TextView(this).apply {
             text = "PHANTOM"
-            textSize = 13f
-            letterSpacing = 0.18f
-            setTextColor(Color.rgb(226, 130, 142))
-            setTypeface(null, Typeface.BOLD)
-        }
-        root.addView(brand, matchWrap())
-
-        val heading = TextView(this).apply {
-            text = "Your calls.\nYour choice."
-            textSize = 32f
-            setLineSpacing(dp(3).toFloat(), 1.0f)
-            setTextColor(primaryText)
-            setTypeface(null, Typeface.BOLD)
-            setPadding(0, dp(20), 0, dp(8))
-        }
-        root.addView(heading, matchWrap())
-
-        val intro = TextView(this).apply {
-            text = "Set up Android call screening to prepare PHANTOM for your call preferences."
-            textSize = 15f
-            setLineSpacing(dp(4).toFloat(), 1.0f)
-            setTextColor(secondaryText)
-        }
-        root.addView(intro, matchWrap())
-
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(20), dp(20), dp(20))
-            this.background = rounded(surface, dp(20))
-        }
-        val cardEyebrow = TextView(this).apply {
-            text = "SETUP"
-            textSize = 11f
-            letterSpacing = 0.12f
-            setTextColor(Color.rgb(226, 130, 142))
-            setTypeface(null, Typeface.BOLD)
-        }
-        card.addView(cardEyebrow, matchWrap())
-
-        val cardTitle = TextView(this).apply {
-            text = "Android call-screening access"
-            textSize = 18f
-            setTextColor(primaryText)
-            setTypeface(null, Typeface.BOLD)
-            setPadding(0, dp(10), 0, dp(6))
-        }
-        card.addView(cardTitle, matchWrap())
-
-        val cardBody = TextView(this).apply {
-            text = "Android manages this permission. PHANTOM needs the call-screening role before it can handle incoming cellular calls. You can review or change the permission in your phone settings."
             textSize = 14f
-            setLineSpacing(dp(4).toFloat(), 1.0f)
-            setTextColor(secondaryText)
+            letterSpacing = 0.22f
+            setTextColor(Color.rgb(242, 65, 78))
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(4), dp(5), 0, dp(16))
         }
-        card.addView(cardBody, matchWrap())
-
-        val statusRow = LinearLayout(this).apply {
+        layout.addView(header, matchWrap())
+        pageHost = FrameLayout(this)
+        layout.addView(pageHost, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        navigation = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(22), 0, dp(14))
-        }
-        val statusDot = View(this).apply {
-            this.background = rounded(Color.rgb(132, 139, 150), dp(20))
-        }
-        statusRow.addView(statusDot, LinearLayout.LayoutParams(dp(9), dp(9)))
-        statusText = TextView(this).apply {
-            text = "Checking permission…"
-            textSize = 14f
-            setTextColor(primaryText)
-            setTypeface(null, Typeface.BOLD)
-            setPadding(dp(10), 0, 0, 0)
-        }
-        statusRow.addView(statusText, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        card.addView(statusRow, matchWrap())
-
-        statusDetail = TextView(this).apply {
-            text = "Permission status will appear here."
-            textSize = 13f
-            setTextColor(secondaryText)
-            setPadding(0, 0, 0, dp(16))
-        }
-        card.addView(statusDetail, matchWrap())
-
-        requestButton = Button(this).apply {
-            text = "Set up call screening"
-            isAllCaps = false
-            textSize = 15f
-            setTextColor(Color.WHITE)
-            this.background = rounded(accent, dp(14))
-            setPadding(dp(12), 0, dp(12), 0)
-            setOnClickListener { requestScreeningRole() }
-        }
-        card.addView(requestButton, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(52)
-        ))
-        root.addView(card, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(28) })
-
-
-        val destinationCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(18), dp(20), dp(18))
-            this.background = rounded(surface, dp(20))
-        }
-        val destinationTitle = TextView(this).apply {
-            text = "SHARED FORWARDING DESTINATION"
-            textSize = 11f
-            letterSpacing = 0.10f
-            setTextColor(Color.rgb(226, 130, 142))
-            setTypeface(null, Typeface.BOLD)
-        }
-        destinationCard.addView(destinationTitle, matchWrap())
-        destinationText = TextView(this).apply {
-            text = "No contact selected"
-            textSize = 15f
-            setTextColor(primaryText)
-            setPadding(0, dp(10), 0, dp(12))
-        }
-        destinationCard.addView(destinationText, matchWrap())
-        destinationButton = Button(this).apply {
-            text = "Choose forwarding contact"
-            isAllCaps = false
-            setOnClickListener { chooseForwardingContact() }
-        }
-        destinationCard.addView(destinationButton, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(50)
-        ))
-        root.addView(destinationCard, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(18) })
-
-
-        val simCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(18), dp(20), dp(18))
-            this.background = rounded(surface, dp(20))
-        }
-        val simHeading = TextView(this).apply {
-            text = "DUAL-SIM FORWARDING SETUP"
-            textSize = 11f
-            letterSpacing = 0.10f
-            setTextColor(Color.rgb(226, 130, 142))
-            setTypeface(null, Typeface.BOLD)
-        }
-        simCard.addView(simHeading, matchWrap())
-        val simInfo = TextView(this).apply {
-            text = "Use the same selected destination for both SIMs. Android cannot silently enable carrier forwarding through a universal public API. PHANTOM guides you through the carrier dialler during Ghost Mode activation and deactivation. Confirm each SIM request with your carrier."
-            textSize = 13f
-            setLineSpacing(dp(4).toFloat(), 1.0f)
-            setTextColor(secondaryText)
-            setPadding(0, dp(9), 0, dp(14))
-        }
-        simCard.addView(simInfo, matchWrap())
-        simCard.addView(TextView(this).apply {
-            text = "SIM 1 — choose SIM 1 in the dialer"
-            textSize = 15f
-            setTextColor(primaryText)
-            setTypeface(null, Typeface.BOLD)
-        }, matchWrap())
-        simCard.addView(createSimActionRow(1), matchWrap())
-        simCard.addView(TextView(this).apply {
-            text = "SIM 2 — choose SIM 2 in the dialer"
-            textSize = 15f
-            setTextColor(primaryText)
-            setTypeface(null, Typeface.BOLD)
-            setPadding(0, dp(16), 0, 0)
-        }, matchWrap())
-        simCard.addView(createSimActionRow(2), matchWrap())
-        root.addView(simCard, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(18) })
-
-        val setupCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(18), dp(20), dp(18))
-            this.background = rounded(surface, dp(20))
-        }
-        setupCard.addView(TextView(this).apply {
-            text = "GHOST MODE REQUIREMENTS"
-            textSize = 11f
-            letterSpacing = 0.10f
-            setTextColor(Color.rgb(226, 130, 142))
-            setTypeface(null, Typeface.BOLD)
-        }, matchWrap())
-        setupCard.addView(TextView(this).apply {
-            text = "Verify call forwarding to unlock Ghost Mode. Do Not Disturb is optional and only controls notification pop-ups."
-            textSize = 13f
-            setTextColor(secondaryText)
-            setPadding(0, dp(8), 0, dp(12))
-        }, matchWrap())
-        forwardingSetupButton = Button(this).apply {
-            isAllCaps = false
-            setOnClickListener {
-                val number = getSharedPreferences("phantom_settings", MODE_PRIVATE)
-                    .getString("forward_destination_number", null)
-                if (number.isNullOrBlank()) {
-                    statusDetail.text = "Choose your forwarding contact first."
-                    chooseForwardingContact()
-                } else {
-                    launchGuidedForwarding(1, "check")
-                }
-            }
-        }
-        setupCard.addView(forwardingSetupButton, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(50)
-        ).apply { bottomMargin = dp(8) })
-        dndSetupButton = Button(this).apply {
-            isAllCaps = false
-            setOnClickListener { openDndSetup() }
-        }
-        setupCard.addView(dndSetupButton, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(50)
-        ))
-        root.addView(setupCard, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(18) })
-
-        val ghostCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(20), dp(20), dp(20))
-            this.background = rounded(surface, dp(20))
-        }
-        val ghostEyebrow = TextView(this).apply {
-            text = "CALL PROTECTION"
-            textSize = 11f
-            letterSpacing = 0.12f
-            setTextColor(Color.rgb(226, 130, 142))
-            setTypeface(null, Typeface.BOLD)
-        }
-        ghostCard.addView(ghostEyebrow, matchWrap())
-        val ghostTitle = TextView(this).apply {
-            text = "Ghost Mode"
-            textSize = 21f
-            setTextColor(primaryText)
-            setTypeface(null, Typeface.BOLD)
-            setPadding(0, dp(9), 0, dp(5))
-        }
-        ghostCard.addView(ghostTitle, matchWrap())
-        val ghostDescription = TextView(this).apply {
-            text = "PHANTOM guides carrier forwarding setup and suppresses notification pop-ups with Android Do Not Disturb. If a call still reaches this phone, the screening service rejects it as a fallback. Mobile-data behaviour still depends on your carrier and must be tested."
-            textSize = 14f
-            setLineSpacing(dp(4).toFloat(), 1.0f)
-            setTextColor(secondaryText)
-        }
-        ghostCard.addView(ghostDescription, matchWrap())
-        ghostStatus = TextView(this).apply {
-            text = "Ghost Mode is off"
-            textSize = 14f
-            setTextColor(primaryText)
-            setTypeface(null, Typeface.BOLD)
-            setPadding(0, dp(18), 0, dp(12))
-        }
-        ghostCard.addView(ghostStatus, matchWrap())
-        ghostButton = Button(this).apply {
-            text = "Complete setup to unlock"
-            isAllCaps = false
-            textSize = 15f
-            setTextColor(Color.WHITE)
-            this.background = rounded(Color.rgb(85, 89, 96), dp(14))
-            setOnClickListener { toggleGhostMode() }
-        }
-        ghostCard.addView(ghostButton, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(52)
-        ))
-        root.addView(ghostCard, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(18) })
-
-        val infoTitle = TextView(this).apply {
-            text = "A quick note"
-            textSize = 15f
-            setTextColor(primaryText)
-            setTypeface(null, Typeface.BOLD)
-            setPadding(2, dp(24), 0, dp(7))
-        }
-        root.addView(infoTitle, matchWrap())
-
-        val infoBody = TextView(this).apply {
-            text = "When Ghost Mode is active and Android routes a call to PHANTOM, the screening service rejects incoming cellular calls. This does not block internet/VoIP calls, and some carrier or device call paths may bypass Android call screening. Test each SIM before relying on it."
-            textSize = 13f
-            setLineSpacing(dp(4).toFloat(), 1.0f)
-            setTextColor(secondaryText)
-        }
-        root.addView(infoBody, matchWrap())
-
-        val versionCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(16), dp(18), dp(16))
-            this.background = rounded(surface, dp(18))
-        }
-        val versionTitle = TextView(this).apply {
-            text = "APP VERSION"
-            textSize = 11f
-            letterSpacing = 0.12f
-            setTextColor(Color.rgb(226, 130, 142))
-            setTypeface(null, Typeface.BOLD)
-        }
-        versionCard.addView(versionTitle, matchWrap())
-        val currentVersion = TextView(this).apply {
-            text = "Installed version  " + BuildConfig.VERSION_NAME
-            textSize = 15f
-            setTextColor(primaryText)
-            setTypeface(null, Typeface.BOLD)
-            setPadding(0, dp(8), 0, dp(5))
-        }
-        versionCard.addView(currentVersion, matchWrap())
-        versionStatus = TextView(this).apply {
-            text = "Latest available version: Checking…"
-            textSize = 13f
-            setTextColor(secondaryText)
-        }
-        versionCard.addView(versionStatus, matchWrap())
-        updateProgressText = TextView(this).apply {
-            text = "Preparing update download…"
-            textSize = 12f
-            setTextColor(secondaryText)
-            visibility = View.GONE
-            setPadding(0, dp(12), 0, dp(5))
-        }
-        versionCard.addView(updateProgressText, matchWrap())
-        updateProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100
-            progress = 0
-            isIndeterminate = false
-            visibility = View.GONE
-        }
-        versionCard.addView(updateProgress, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(8)
-        ).apply { bottomMargin = dp(6) })
-        updateButton = Button(this).apply {
-            text = "Check for updates"
-            isAllCaps = false
-            textSize = 14f
-            setOnClickListener { checkLatestVersion() }
-        }
-        versionCard.addView(updateButton, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(48)
-        ).apply { topMargin = dp(10) })
-        root.addView(versionCard, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(22) })
-
-        val footer = TextView(this).apply {
-            text = "You stay in control. Android permission can be changed at any time."
-            textSize = 12f
-            setTextColor(Color.rgb(125, 133, 145))
             gravity = Gravity.CENTER
-            setPadding(0, dp(34), 0, 0)
+            setPadding(0, dp(8), 0, dp(4))
+            background = rounded(Color.rgb(13, 14, 18), dp(18))
         }
-        root.addView(footer, matchWrap())
-
-        scroll.addView(root)
-        setContentView(scroll)
+        listOf("Home", "Forwarding", "DND", "Updates", "Settings").forEach { page ->
+            val item = TextView(this).apply {
+                text = page
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setPadding(dp(3), dp(14), dp(3), dp(14))
+                setOnClickListener { showPage(page) }
+            }
+            navigation.addView(item, LinearLayout.LayoutParams(0, dp(48), 1f))
+        }
+        layout.addView(navigation, matchWrap())
+        shell.addView(layout, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        setContentView(shell)
+        showPage("Home")
     }
 
-
+    private fun showPage(page: String) {
+        activePage = page
+        pageHost.removeAllViews()
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), dp(2), dp(2), dp(18))
+        }
+        fun heading(value: String, detail: String? = null) {
+            body.addView(TextView(this).apply {
+                text = value
+                textSize = 26f
+                setTextColor(primaryText)
+                setTypeface(null, Typeface.BOLD)
+                setPadding(dp(2), dp(12), dp(2), dp(5))
+            }, matchWrap())
+            if (detail != null) body.addView(TextView(this).apply {
+                text = detail
+                textSize = 13f
+                setTextColor(secondaryText)
+                setPadding(dp(2), 0, dp(2), dp(16))
+            }, matchWrap())
+        }
+        fun card(): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(17), dp(16), dp(17), dp(16))
+            background = rounded(Color.argb(226, 17, 19, 24), dp(17))
+        }
+        fun label(parent: LinearLayout, value: String, size: Float = 14f) {
+            parent.addView(TextView(this).apply {
+                text = value
+                textSize = size
+                setTextColor(secondaryText)
+                setLineSpacing(dp(3).toFloat(), 1f)
+            }, matchWrap())
+        }
+        fun action(parent: LinearLayout, value: String, click: () -> Unit): Button {
+            val b = Button(this).apply {
+                text = value
+                isAllCaps = false
+                textSize = 14f
+                setTextColor(Color.WHITE)
+                background = rounded(accent, dp(13))
+                setOnClickListener { click() }
+            }
+            parent.addView(b, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(50)
+            ).apply { topMargin = dp(10) })
+            return b
+        }
+        when (page) {
+            "Home" -> {
+                heading("Ghost Mode", "Call handling status and activation.")
+                val control = card()
+                control.gravity = Gravity.CENTER_HORIZONTAL
+                ghostStatus = TextView(this).apply {
+                    text = "Checking status…"
+                    textSize = 14f
+                    gravity = Gravity.CENTER
+                    setTextColor(primaryText)
+                    setPadding(0, dp(8), 0, dp(18))
+                }
+                control.addView(ghostStatus, matchWrap())
+                ghostButton = Button(this).apply {
+                    text = "OFF"
+                    textSize = 22f
+                    isAllCaps = false
+                    setTextColor(Color.WHITE)
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(Color.rgb(184, 12, 32))
+                        setStroke(dp(3), Color.rgb(255, 48, 65))
+                    }
+                    elevation = dp(10).toFloat()
+                    setOnClickListener { toggleGhostMode() }
+                }
+                control.addView(ghostButton, LinearLayout.LayoutParams(dp(224), dp(224)).apply {
+                    gravity = Gravity.CENTER
+                })
+                label(control, "Ghost Mode requires verified call forwarding and Android call-screening access.", 12f)
+                body.addView(control, matchWrap())
+                val access = card()
+                access.addView(TextView(this).apply {
+                    text = "CALL-SCREENING ACCESS"
+                    textSize = 11f
+                    letterSpacing = 0.12f
+                    setTextColor(Color.rgb(242, 65, 78))
+                    setTypeface(null, Typeface.BOLD)
+                }, matchWrap())
+                statusText = TextView(this).apply {
+                    text = "Checking permission…"
+                    textSize = 15f
+                    setTextColor(primaryText)
+                    setTypeface(null, Typeface.BOLD)
+                    setPadding(0, dp(12), 0, dp(5))
+                }
+                access.addView(statusText, matchWrap())
+                statusDetail = TextView(this).apply {
+                    text = "Android call-screening role status."
+                    textSize = 12f
+                    setTextColor(secondaryText)
+                }
+                access.addView(statusDetail, matchWrap())
+                requestButton = action(access, "Set up call screening") { requestScreeningRole() }
+                body.addView(access, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+            }
+            "Forwarding" -> {
+                heading("Call Forwarding", "Configure and verify carrier forwarding for each SIM.")
+                val destination = card()
+                label(destination, "FORWARDING DESTINATION", 11f)
+                destinationText = TextView(this).apply {
+                    text = "No contact selected"
+                    textSize = 16f
+                    setTextColor(primaryText)
+                    setPadding(0, dp(8), 0, dp(4))
+                }
+                destination.addView(destinationText, matchWrap())
+                destinationButton = action(destination, "Choose contact") { chooseForwardingContact() }
+                body.addView(destination, matchWrap())
+                val sims = card()
+                label(sims, "SIM 1", 11f)
+                sims.addView(createSimActionRow(1), matchWrap())
+                label(sims, "SIM 2", 11f)
+                sims.addView(createSimActionRow(2), matchWrap())
+                label(sims, "Carrier forwarding is controlled by your mobile operator. Confirm each request in the dialler and verify the resulting status.", 12f)
+                body.addView(sims, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+                val verify = card()
+                forwardingSetupButton = action(verify, "Verify forwarding status") {
+                    val number = getSharedPreferences("phantom_settings", MODE_PRIVATE)
+                        .getString("forward_destination_number", null)
+                    if (number.isNullOrBlank()) chooseForwardingContact()
+                    else launchGuidedForwarding(1, "check")
+                }
+                body.addView(verify, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+            }
+            "DND" -> {
+                heading("DND & Notifications", "Optional notification suppression.")
+                val dnd = card()
+                label(dnd, "Do Not Disturb is optional. It does not prevent Ghost Mode from activating.")
+                dndSetupButton = action(dnd, "Open DND access settings") { openDndSetup() }
+                body.addView(dnd, matchWrap())
+                val note = card()
+                label(note, "When access is granted, PHANTOM can apply notification suppression while Ghost Mode is active. Android and device-manufacturer behaviour can vary.")
+                body.addView(note, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+            }
+            "Updates" -> {
+                heading("Update Center", "Installed version and application updates.")
+                val updates = card()
+                updates.addView(TextView(this).apply {
+                    text = "Installed version  " + BuildConfig.VERSION_NAME
+                    textSize = 17f
+                    setTextColor(primaryText)
+                    setTypeface(null, Typeface.BOLD)
+                }, matchWrap())
+                versionStatus = TextView(this).apply {
+                    text = "Latest available version: Checking…"
+                    textSize = 13f
+                    setTextColor(secondaryText)
+                    setPadding(0, dp(10), 0, dp(6))
+                }
+                updates.addView(versionStatus, matchWrap())
+                updateProgressText = TextView(this).apply {
+                    text = "Preparing update download…"
+                    textSize = 12f
+                    setTextColor(secondaryText)
+                    visibility = View.GONE
+                    setPadding(0, dp(10), 0, dp(5))
+                }
+                updates.addView(updateProgressText, matchWrap())
+                updateProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                    max = 100
+                    visibility = View.GONE
+                }
+                updates.addView(updateProgress, LinearLayout.LayoutParams(-1, dp(8)))
+                updateButton = action(updates, "Check for updates") { checkLatestVersion() }
+                body.addView(updates, matchWrap())
+            }
+            "Settings" -> {
+                heading("Settings", "Application permissions and technical information.")
+                val settings = card()
+                label(settings, "Android call-screening access")
+                action(settings, "Review call-screening access") { requestScreeningRole() }
+                label(settings, "PHANTOM uses Android's call-screening role to reject cellular calls routed to its service. It cannot block internet-based calls.")
+                body.addView(settings, matchWrap())
+                val info = card()
+                label(info, "Carrier forwarding status is determined by your mobile operator. Mobile-data continuity during calls depends on device, network and VoLTE support.")
+                body.addView(info, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+            }
+        }
+        scroll.addView(body)
+        pageHost.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+        for (i in 0 until navigation.childCount) {
+            val item = navigation.getChildAt(i) as TextView
+            val selected = item.text.toString() == page
+            item.setTextColor(if (selected) Color.rgb(255, 66, 82) else secondaryText)
+            item.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+            item.background = if (selected) rounded(Color.rgb(42, 17, 22), dp(12)) else null
+        }
+        if (page == "Home") {
+            refreshRoleStatus()
+            refreshGhostModeUi()
+        }
+        if (page == "Forwarding") refreshDestinationUi()
+        if (page == "DND") refreshSetupUi()
+        if (page == "Updates") checkLatestVersion()
+    }
 
     private fun createSimActionRow(sim: Int): LinearLayout {
         val row = LinearLayout(this).apply {
@@ -838,13 +724,13 @@ class MainActivity : Activity() {
             val enabled = prefs.getBoolean("ghost_mode_enabled", false)
             val ready = isSetupReady()
             ghostButton.isEnabled = enabled || ready
-            ghostButton.alpha = if (enabled || ready) 1f else 0.45f
+            ghostButton.alpha = if (enabled || ready) 1f else 0.55f
             ghostButton.text = when {
                 enabled -> "Turn Ghost Mode off"
                 ready -> "Activate Ghost Mode"
                 else -> "Complete setup to unlock"
             }
-            ghostButton.background = rounded(if (enabled || ready) accent else Color.rgb(85, 89, 96), dp(14))
+            ghostButton.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (enabled) Color.rgb(36, 38, 43) else Color.rgb(184, 12, 32)); setStroke(dp(3), if (enabled) Color.rgb(100, 105, 112) else Color.rgb(255, 48, 65)) }
         }
     }
 
